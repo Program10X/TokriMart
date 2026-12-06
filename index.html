@@ -2901,10 +2901,11 @@ function detectCurrentLocation() {
   const applyResolvedCoordinates = async (lat, lon, fallbackMeta = {}) => {
     updateMapViewport(lat, lon);
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lon}`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`);
       const data = await res.json();
       const addr = (data && data.address) || {};
-      const area = addr.suburb || addr.neighbourhood || addr.road || addr.village || fallbackMeta.area || fallbackMeta.city || 'Detected Area';
+      const displayFirst = data && data.display_name ? data.display_name.split(',')[0].trim() : '';
+      const area = addr.neighbourhood || addr.suburb || addr.residential || addr.road || addr.city_district || addr.town || addr.village || addr.county || addr.city || fallbackMeta.area || fallbackMeta.city || displayFirst || 'Gurugram';
       const city = addr.city || addr.town || addr.county || addr.state_district || fallbackMeta.city || '';
       const state = addr.state || fallbackMeta.state || '';
       const rawPin = addr.postcode || fallbackMeta.postal || '';
@@ -2916,7 +2917,7 @@ function detectCurrentLocation() {
       if (pin) document.getElementById('addrPincode').value = pin;
       showToast(`🎯 Location detected: ${area}`);
     } catch (err) {
-      const area = fallbackMeta.area || fallbackMeta.city || 'Detected Location';
+      const area = fallbackMeta.area || fallbackMeta.city || 'Gurugram';
       const city = fallbackMeta.city || '';
       const state = fallbackMeta.state || '';
       const pin = String(fallbackMeta.postal || '').replace(/[^0-9]/g, '').slice(0, 6);
