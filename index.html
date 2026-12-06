@@ -124,6 +124,7 @@
       box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
     }
 
+    /* Cursor-following radial spotlight inside cards */
     .glass-card::before {
       content: "";
       position: absolute;
@@ -141,6 +142,7 @@
       z-index: 0;
     }
 
+    /* Animated gradient border ring on hover */
     .glass-card::after {
       content: "";
       position: absolute;
@@ -209,6 +211,7 @@
       transition: 0s;
     }
 
+    /* Glowing Active Weight & Category Pills */
     .active-pill-glow {
       background: linear-gradient(135deg, #10b981 0%, #0d9488 55%, #f59e0b 120%);
       color: #ffffff !important;
@@ -216,6 +219,7 @@
       box-shadow: 0 0 18px rgba(16, 185, 129, 0.5), 0 0 28px rgba(245, 158, 11, 0.28);
     }
 
+    /* High-Contrast Neon Lime / Gold Savings Badges */
     .savings-neon-pill {
       background: linear-gradient(135deg, #bef264 0%, #fde047 100%);
       color: #052e16 !important;
@@ -223,6 +227,7 @@
       box-shadow: 0 0 14px rgba(190, 242, 100, 0.45);
     }
 
+    /* Shimmering Light Streak for Savings Progress Bar */
     @keyframes progressShimmer {
       0% { background-position: -200% 0; }
       100% { background-position: 200% 0; }
@@ -233,6 +238,7 @@
       animation: progressShimmer 2.4s linear infinite;
     }
 
+    /* Brief Green Flash Glow on Cart When Item Added */
     @keyframes cartFlashPulse {
       0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.85); transform: scale(1); }
       40% { box-shadow: 0 0 26px 8px rgba(52, 211, 153, 0.75); transform: scale(1.08); }
@@ -255,7 +261,7 @@
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-[#050d14] dark:text-slate-100 min-h-screen flex flex-col antialiased selection:bg-emerald-500 selection:text-slate-950 relative">
 
-  <!-- Live Wholesale Mart Ambient Background -->
+  <!-- Live Wholesale Mart Ambient Background (Gradient Mesh, Glow Orbs & Grid Texture) -->
   <div class="fixed inset-0 overflow-hidden pointer-events-none -z-10">
     <div class="absolute inset-0 cyber-grid-overlay"></div>
     <div class="live-mart-orb absolute -top-28 left-1/4 w-[34rem] h-[34rem] bg-emerald-500/20 dark:bg-emerald-500/18 rounded-full blur-[115px] animate-blob"></div>
@@ -265,7 +271,9 @@
 
   <!-- Live Scrolling Mandi Rates Ticker -->
   <div class="bg-gradient-to-r from-[#040a12] via-[#0b2320] to-[#040a12] text-white text-xs sm:text-sm py-2 overflow-hidden border-b border-emerald-500/20 ticker-wrap">
-    <div class="flex whitespace-nowrap w-max animate-marquee" id="liveMandiTicker"></div>
+    <div class="flex whitespace-nowrap w-max animate-marquee" id="liveMandiTicker">
+      <!-- Dynamically populated twice for seamless infinite loop -->
+    </div>
   </div>
 
   <!-- Blinkit-Style Sticky Glass Header -->
@@ -274,6 +282,7 @@
       
       <!-- Left: Brand Logo + Delivery & Auto-Location Widget -->
       <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+        <!-- Tokri Mart Brand Logo & Name -->
         <div class="flex items-center gap-2.5 cursor-pointer shrink-0" onclick="resetFilters()">
           <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-amber-400 p-[2px] shadow-md shadow-emerald-500/25 overflow-hidden">
             <div class="w-full h-full bg-white dark:bg-[#08131e] rounded-[14px] flex items-center justify-center overflow-hidden">
@@ -302,6 +311,7 @@
           </div>
         </div>
 
+        <!-- Vertical Divider -->
         <div class="hidden sm:block h-8 w-px bg-slate-200 dark:bg-emerald-500/20"></div>
 
         <!-- Blinkit-Style Location Trigger -->
@@ -319,7 +329,7 @@
               id="headerLocationText"
               class="text-xs text-slate-600 dark:text-slate-300 max-w-[175px] sm:max-w-[210px] truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition"
             >
-              RZS-305, 50 Feet Rd, Nihal Vihar, Nangloi, Delhi, 110041, India
+              RZS-305, 50 Feet Rd, Nihal Vihar, Nangloi, Delhi, 110041
             </span>
             <span class="text-[10px] text-slate-400">▼</span>
           </div>
@@ -345,30 +355,35 @@
 
       <!-- Right: Live Track, Owner Mode & Vibrant Green My Tokri Cart Button -->
       <div class="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Live Track -->
         <button onclick="openTrackerModal()" 
           class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 transition whitespace-nowrap">
           <i data-lucide="radar" class="w-3.5 h-3.5 animate-pulse"></i>
           <span>Live Track</span>
         </button>
 
+        <!-- Toggle Live Activity Feed -->
         <button id="livePulseBtn" onclick="toggleLivePulse()" title="Toggle Live Customer Activity"
           class="hidden xl:flex p-2 rounded-xl border border-slate-200 dark:border-emerald-500/25 bg-white dark:bg-[#0b1926] text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition relative">
           <i data-lucide="bell-ring" class="w-4 h-4"></i>
           <span id="livePulseDot" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
         </button>
 
+        <!-- Dark / Light Mode Toggle -->
         <button onclick="toggleTheme()" aria-label="Toggle Theme"
           class="p-2 rounded-xl border border-slate-200 dark:border-emerald-500/25 bg-white dark:bg-[#0b1926] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
           <i id="themeIconSun" data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
           <i id="themeIconMoon" data-lucide="moon" class="w-4 h-4 block dark:hidden text-emerald-600"></i>
         </button>
 
+        <!-- Store Owner Mode Toggle -->
         <button id="ownerModeBtn" onclick="toggleOwnerMode()" 
           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-emerald-500/25 bg-white dark:bg-[#0b1926] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition whitespace-nowrap">
           <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-500 dark:text-amber-400"></i>
           <span class="hidden md:inline">Owner Mode</span>
         </button>
 
+        <!-- Vibrant Green My Tokri Cart Button (Items Count + Total ₹) -->
         <button id="headerCartBtn" onclick="toggleCartDrawer(true)" 
           class="neon-cta-btn relative flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-500 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-emerald-600/30 border border-emerald-300/40 whitespace-nowrap">
           <i data-lucide="shopping-bag" class="w-4 h-4 shrink-0"></i>
@@ -388,6 +403,7 @@
     onclick="if(event.target === this) closeLocationModal()"
   >
     <div class="bg-white text-slate-900 w-full max-w-[440px] rounded-xl shadow-2xl border border-slate-100 p-5 sm:p-6 relative animate-pop">
+      <!-- Close Button (Top Right) -->
       <button
         type="button"
         onclick="closeLocationModal()"
@@ -397,11 +413,12 @@
         ✕
       </button>
 
+      <!-- Modal Heading -->
       <h3 class="text-[16px] font-semibold text-slate-800">
         Change Location
       </h3>
 
-      <!-- Blinkit Horizontal Action Row -->
+      <!-- Blinkit Horizontal Action Row: [Detect my location] --(OR)-- [search delivery location] -->
       <div class="flex items-center gap-2.5 mt-4">
         <button
           id="detectLocationBtn"
@@ -412,6 +429,7 @@
           Detect my location
         </button>
 
+        <!-- Circular OR Divider -->
         <div class="flex items-center shrink-0">
           <span class="w-2 h-[1px] bg-slate-200"></span>
           <span class="w-7 h-7 rounded-full border border-slate-200 text-[10px] font-medium text-slate-400 flex items-center justify-center">
@@ -420,6 +438,7 @@
           <span class="w-2 h-[1px] bg-slate-200"></span>
         </div>
 
+        <!-- Search Input Box -->
         <div class="relative flex-1 min-w-0">
           <input
             id="locationSearchInput"
@@ -429,6 +448,7 @@
             class="w-full border border-slate-300 focus:border-slate-500 rounded-lg px-3 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none"
           />
 
+          <!-- Autocomplete Dropdown -->
           <div
             id="locationSuggestions"
             class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-48 overflow-y-auto z-30 divide-y divide-slate-100"
@@ -436,13 +456,17 @@
         </div>
       </div>
 
+      <!-- Inline Status Note (Only shows during detecting or if GPS is coarse/blocked) -->
       <p id="locationStatusNote" class="hidden text-[11px] text-slate-500 mt-2.5"></p>
 
+      <!-- Your Saved Addresses Section -->
       <div class="mt-5">
         <p class="text-xs font-medium text-slate-500 mb-2.5">
           Your saved addresses
         </p>
-        <div id="savedAddressesList" class="space-y-2.5 max-h-52 overflow-y-auto pr-0.5"></div>
+        <div id="savedAddressesList" class="space-y-2.5 max-h-52 overflow-y-auto pr-0.5">
+          <!-- Rendered dynamically by JS -->
+        </div>
       </div>
     </div>
   </div>
@@ -480,7 +504,7 @@
   <!-- Main Content -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9">
     
-    <!-- Gemini-Inspired Hero Section -->
+    <!-- Gemini-Inspired Hero Section with Ambient Radial Spotlight -->
     <section class="relative text-center max-w-4xl mx-auto mb-8">
       <div class="absolute -inset-x-6 -top-8 -bottom-4 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.20)_0%,rgba(245,158,11,0.08)_45%,transparent_72%)] blur-2xl pointer-events-none -z-10"></div>
 
@@ -497,6 +521,7 @@
         <strong class="text-emerald-700 dark:text-emerald-300">Wholesale ka Daam, Ghar Baithe Aaram!</strong> Order daily essentials at direct wholesale rates with fast doorstep delivery.
       </p>
 
+      <!-- Pill Action Bar (Live Parchi AI Centered) -->
       <div class="max-w-xl mx-auto flex flex-wrap items-center justify-center gap-3">
         <button onclick="openParchiModal()" 
           class="neon-cta-btn flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/30 border border-amber-200/60">
@@ -563,12 +588,16 @@
         </div>
       </div>
 
-      <div id="combosContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+      <div id="combosContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Populated dynamically via JS -->
+      </div>
     </section>
 
     <!-- Interactive Category Pills -->
     <section class="mb-6">
-      <div id="categoryTabs" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-2 justify-start lg:justify-center"></div>
+      <div id="categoryTabs" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-2 justify-start lg:justify-center">
+        <!-- Populated dynamically via JS -->
+      </div>
     </section>
 
     <!-- Category Summary Header & Sort Filter -->
@@ -588,7 +617,9 @@
     </div>
 
     <!-- Product Grid -->
-    <section id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5"></section>
+    <section id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+      <!-- Cards injected dynamically -->
+    </section>
 
     <!-- Empty Search State -->
     <div id="emptyState" class="hidden text-center py-16 px-4 glass-card rounded-3xl max-w-md mx-auto my-8">
@@ -632,6 +663,7 @@
   <div id="cartOverlay" onclick="toggleCartDrawer(false)" class="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-40 hidden transition-opacity"></div>
   <aside id="cartDrawer" class="fixed top-0 right-0 h-full w-full sm:w-[450px] bg-white dark:bg-slate-900 z-50 shadow-2xl transform translate-x-full transition-transform duration-300 ease-out flex flex-col border-l border-slate-200 dark:border-slate-800">
     
+    <!-- Drawer Header -->
     <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 to-indigo-50/50 dark:from-slate-900 dark:to-indigo-950/30">
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-teal-500 text-white flex items-center justify-center shadow-sm">
@@ -652,7 +684,9 @@
       </div>
     </div>
 
+    <!-- Live Savings & Free Delivery Progress Strip -->
     <div id="cartProgressSection" class="px-5 py-3 bg-emerald-50/80 dark:bg-emerald-950/35 border-b border-emerald-100 dark:border-emerald-500/20 space-y-2.5">
+      <!-- Total Market Savings Callout -->
       <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-emerald-800 dark:text-emerald-300">
         <span class="flex items-center gap-1.5">
           <span>🎉 Aapne is order par</span>
@@ -661,6 +695,7 @@
         </span>
       </div>
 
+      <!-- Free Delivery Progress Bar (₹500 threshold) with Shimmering Streak -->
       <div>
         <div class="flex justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
           <span id="deliveryProgressText">Add ₹500 more for FREE Home Delivery</span>
@@ -672,9 +707,13 @@
       </div>
     </div>
 
+    <!-- Drawer Scrollable Body: Items + Customer Delivery Details -->
     <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-      <div id="cartItemsContainer" class="space-y-2.5"></div>
+      <div id="cartItemsContainer" class="space-y-2.5">
+        <!-- Cart items injected here -->
+      </div>
 
+      <!-- Customer Details & Delivery Slot Form -->
       <div id="customerDetailsBox" class="hidden pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
         <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
           <i data-lucide="map-pin" class="w-3.5 h-3.5 text-indigo-500"></i>
@@ -692,6 +731,7 @@
       </div>
     </div>
 
+    <!-- Drawer Footer / Bill Summary -->
     <div id="cartFooter" class="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95 space-y-3.5">
       <div class="space-y-1 text-xs sm:text-sm">
         <div class="flex justify-between text-slate-500 dark:text-slate-400">
@@ -752,7 +792,10 @@
         </button>
       </div>
 
-      <div id="trackerStepsContainer" class="space-y-4 my-5"></div>
+      <!-- Animated Stepper -->
+      <div id="trackerStepsContainer" class="space-y-4 my-5">
+        <!-- Populated dynamically -->
+      </div>
 
       <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between text-xs">
         <span class="text-slate-500 dark:text-slate-400 font-semibold" id="trackerEtaText">Estimated Delivery: 35–45 mins</span>
@@ -763,7 +806,7 @@
     </div>
   </div>
 
-  <!-- Live Customer Activity Toast -->
+  <!-- Subtle Live Customer Activity Feed Toast with Slide-In Neon Glow -->
   <div id="liveOrderToast" class="fixed bottom-24 left-4 z-30 pointer-events-none opacity-0 transition-all duration-500 transform -translate-x-6 translate-y-2 max-w-xs">
     <div class="bg-white/95 dark:bg-[#091824]/95 backdrop-blur-xl text-slate-800 dark:text-slate-100 px-3.5 py-2.5 rounded-2xl shadow-[0_10px_30px_rgba(16,185,129,0.28)] border border-emerald-400/50 flex items-center gap-2.5">
       <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500/20 to-amber-400/20 text-emerald-600 dark:text-emerald-300 border border-emerald-400/30 flex items-center justify-center shrink-0">
@@ -778,7 +821,7 @@
     </div>
   </div>
 
-  <!-- Smart Quick-List / "Parchi Se Order" Modal -->
+  <!-- Smart Quick-List / "Parchi Se Order" Modal with Live Preview -->
   <div id="parchiModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-pop">
       <div class="flex items-center justify-between mb-3">
@@ -808,6 +851,7 @@
           class="w-full p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
         ></textarea>
 
+        <!-- Real-Time Live Match Preview Box -->
         <div id="parchiLivePreview" class="hidden p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 space-y-2 max-h-40 overflow-y-auto">
           <div class="flex items-center justify-between text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
             <span id="parchiMatchCount">0 items matched live</span>
@@ -853,11 +897,11 @@
         <div class="grid grid-cols-3 gap-2.5">
           <div>
             <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Wholesale ₹ *</label>
-            <input id="newPrice" required type="number" min="0" step="1" placeholder="85" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:border-indigo-500" />
+            <input id="newPrice" required type="number" min="0" step="1" placeholder="85" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:border-indigo-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Market MRP ₹ *</label>
-            <input id="newMrp" required type="number" min="0" step="1" placeholder="110" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:border-indigo-500" />
+            <input id="newMrp" required type="number" min="0" step="1" placeholder="110" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:border-indigo-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Unit *</label>
@@ -925,6 +969,7 @@
       { id: 2, nameEn: 'Rice', nameHi: 'चावल', price: 55, mrp: 68, unit: 'kg', category: 'grains', emoji: '🍚', inStock: true, keywords: ['rice', 'chawal', 'चावल'] },
       { id: 3, nameEn: 'Semolina (Sooji)', nameHi: 'सूजी', price: 50, mrp: 62, unit: 'kg', category: 'grains', emoji: '🥣', inStock: true, keywords: ['sooji', 'suji', 'rava', 'सूजी'] },
       { id: 4, nameEn: 'Gram Flour (Besan)', nameHi: 'बेसन', price: 100, mrp: 120, unit: 'kg', category: 'grains', emoji: '🟡', inStock: true, keywords: ['besan', 'gram flour', 'बेसन'] },
+
       { id: 5, nameEn: 'Urad Whole', nameHi: 'उड़द', price: 130, mrp: 155, unit: 'kg', category: 'pulses', emoji: '🫘', inStock: true, keywords: ['urad', 'sabut urad', 'उड़द'] },
       { id: 6, nameEn: 'Kidney Beans (Rajma)', nameHi: 'राजमा', price: 150, mrp: 180, unit: 'kg', category: 'pulses', emoji: '🫘', inStock: true, keywords: ['rajma', 'राजमा'] },
       { id: 7, nameEn: 'Chickpeas (Chole)', nameHi: 'छोले', price: 120, mrp: 145, unit: 'kg', category: 'pulses', emoji: '🫛', inStock: true, keywords: ['chole', 'chhole', 'kabuli', 'छोले'] },
@@ -936,11 +981,14 @@
       { id: 13, nameEn: 'Chana Dal', nameHi: 'चने की दाल', price: 110, mrp: 130, unit: 'kg', category: 'pulses', emoji: '🟡', inStock: true, keywords: ['chana dal', 'चने की दाल'] },
       { id: 14, nameEn: 'Masoori', nameHi: 'मोसरी', price: 90, mrp: 110, unit: 'kg', category: 'pulses', emoji: '🟤', inStock: true, keywords: ['masoori', 'mosari', 'मोसरी'] },
       { id: 15, nameEn: 'Soyabean', nameHi: 'सोयाबीन', price: 120, mrp: 145, unit: 'kg', category: 'pulses', emoji: '🫛', inStock: true, keywords: ['soyabean', 'soya', 'सोयाबीन'] },
+
       { id: 16, nameEn: 'Cooking Oil', nameHi: 'तेल', price: 185, mrp: 210, unit: 'Ltr', category: 'essentials', emoji: '🫗', inStock: true, keywords: ['oil', 'tel', 'cooking oil', 'तेल'] },
       { id: 17, nameEn: 'Salt', nameHi: 'नमक', price: 28, mrp: 32, unit: 'kg', category: 'essentials', emoji: '🧂', inStock: true, keywords: ['salt', 'namak', 'नमक'] },
       { id: 18, nameEn: 'Jaggery (Gud)', nameHi: 'गुड़', price: 90, mrp: 110, unit: 'kg', category: 'essentials', emoji: '🟫', inStock: true, keywords: ['jaggery', 'gud', 'gur', 'गुड़'] },
+
       { id: 19, nameEn: 'Peanuts (Mungfali)', nameHi: 'मूंगफली', price: 150, mrp: 180, unit: 'kg', category: 'snacks', emoji: '🥜', inStock: true, keywords: ['peanut', 'peanuts', 'mungfali', 'मूंगफली'] },
       { id: 20, nameEn: 'Roasted Chana', nameHi: 'भुना चना', price: 130, mrp: 155, unit: 'kg', category: 'snacks', emoji: '🌰', inStock: true, keywords: ['roasted chana', 'bhuna chana', 'भुना चना'] },
+
       { id: 21, nameEn: 'Tea Leaves (Chai Patti)', nameHi: 'चाय पत्ती', price: 0, mrp: 0, unit: 'pack', category: 'beverages', emoji: '🍃', inStock: true, keywords: ['tea', 'chai', 'chai patti', 'चाय'] },
       { id: 22, nameEn: 'Coffee', nameHi: 'कॉफी', price: 0, mrp: 0, unit: 'pack', category: 'beverages', emoji: '☕', inStock: true, keywords: ['coffee', 'कॉफी'] }
     ];
@@ -1016,6 +1064,28 @@
     let ownerWhatsApp = localStorage.getItem('tokri_owner_phone') || '';
     let selectedPackSizes = {};
 
+    // --- Clean English Blinkit-Style Location & Saved Addresses ---
+    const STORAGE_KEY_ADDR = "tokri_saved_addresses_v2";
+    const STORAGE_KEY_ACTIVE = "tokri_active_address_v2";
+    const DEFAULT_SAVED_HOME = {
+      id: "default-home",
+      label: "Home",
+      address: "RZS-305, 50 Feet Rd, Nihal Vihar, Nangloi, Delhi, 110041, India"
+    };
+
+    // Purge any old coarse IP addresses (Narela/Gurugram) from v1 storage automatically
+    localStorage.removeItem("tokri_saved_addresses_v1");
+    localStorage.removeItem("tokri_active_address_v1");
+
+    let storedAddrList = JSON.parse(localStorage.getItem(STORAGE_KEY_ADDR));
+    let savedAddresses = (Array.isArray(storedAddrList) && storedAddrList.length > 0)
+      ? storedAddrList
+      : [{ ...DEFAULT_SAVED_HOME }];
+    if (!Array.isArray(storedAddrList) || storedAddrList.length === 0) {
+      localStorage.setItem(STORAGE_KEY_ADDR, JSON.stringify(savedAddresses));
+    }
+    let editingAddressId = null;
+
     document.addEventListener('DOMContentLoaded', () => {
       const savedTheme = localStorage.getItem('tokri_theme');
       if (savedTheme === 'light') {
@@ -1028,10 +1098,10 @@
       if (phoneInput && ownerWhatsApp) phoneInput.value = ownerWhatsApp;
 
       const savedActive = localStorage.getItem(STORAGE_KEY_ACTIVE);
-      if (savedActive && !/narela|gurugram|faridabad|110087|110054|122001/i.test(savedActive)) {
+      if (savedActive) {
         setActiveAddress(savedActive, false);
-      } else {
-        setActiveAddress(DEFAULT_SAVED_HOME.address, false);
+      } else if (savedAddresses.length > 0) {
+        setActiveAddress(savedAddresses[0].address, false);
       }
       renderSavedAddresses();
 
@@ -1043,6 +1113,7 @@
       updateCartUI();
       startLiveActivityLoop();
 
+      // Cursor-tracking radial spotlight on glass cards
       document.addEventListener('mousemove', (e) => {
         const card = e.target.closest('.glass-card');
         if (!card) return;
@@ -1075,51 +1146,27 @@
       }, 3200);
     }
 
-    // --- Blinkit-Style Location + Clean English Formatting ---
-    const STORAGE_KEY_ADDR = "tokri_saved_addresses_v2";
-    const STORAGE_KEY_ACTIVE = "tokri_active_address_v2";
-    const DEFAULT_SAVED_HOME = {
-      id: "default-home",
-      label: "Home",
-      address: "RZS-305, 50 Feet Rd, Nihal Vihar, Nangloi, Delhi, 110041, India"
-    };
-
-    let storedAddrList = JSON.parse(localStorage.getItem(STORAGE_KEY_ADDR));
-    let savedAddresses = (Array.isArray(storedAddrList) && storedAddrList.length > 0)
-      ? storedAddrList
-      : [{ ...DEFAULT_SAVED_HOME }];
-    if (!Array.isArray(storedAddrList) || storedAddrList.length === 0) {
-      localStorage.setItem(STORAGE_KEY_ADDR, JSON.stringify(savedAddresses));
-    }
-    let editingAddressId = null;
-
-    function formatCleanEnglishAddress(data) {
-      if (!data) return "";
-      const a = data.address || {};
+    function formatCleanEnglishAddress(addrObj, fallbackText = "") {
+      if (!addrObj) return fallbackText;
       const parts = [
-        [a.house_number, a.road].filter(Boolean).join(" "),
-        a.neighbourhood || a.suburb || a.village || a.town,
-        a.city || a.state_district,
-        a.state,
-        a.postcode
+        addrObj.house_number,
+        addrObj.road,
+        addrObj.neighbourhood || addrObj.suburb || addrObj.residential || addrObj.village,
+        addrObj.city_district || addrObj.town || addrObj.city || addrObj.state_district,
+        addrObj.state,
+        addrObj.postcode
       ].filter(Boolean);
 
-      const uniqueParts = [];
-      parts.forEach((p) => {
-        const clean = p.trim();
-        if (clean && !uniqueParts.some((u) => u.toLowerCase() === clean.toLowerCase())) {
-          uniqueParts.push(clean);
-        }
+      // Deduplicate consecutive identical parts (e.g., "Delhi, Delhi")
+      const uniqueParts = parts.filter((item, index) => {
+        if (index === 0) return true;
+        return item.toLowerCase() !== parts[index - 1].toLowerCase();
       });
 
       if (uniqueParts.length >= 2) {
-        return uniqueParts.join(", ");
+        return uniqueParts.join(", ") + ", India";
       }
-      return (data.display_name || "")
-        .replace(/[^\x00-\x7F]+/g, "")
-        .replace(/,\s*,+/g, ",")
-        .replace(/^,\s*|\s*,$/g, "")
-        .trim();
+      return fallbackText;
     }
 
     function saveAddressesToStorage() {
@@ -1281,7 +1328,7 @@
       editingAddressId = null;
     }
 
-    // Strict High-Accuracy GPS Only (Ignores coarse laptop Wi-Fi ISP locations)
+    // Strict High-Accuracy GPS Only (Rejects coarse laptop Wi-Fi/ISP tower locations > 150m)
     async function detectUserLocation(applyImmediately = true) {
       const btn = document.getElementById("detectLocationBtn");
       const note = document.getElementById("locationStatusNote");
@@ -1291,7 +1338,7 @@
       }
       if (note) {
         note.classList.remove("hidden");
-        note.textContent = "Checking high-accuracy GPS...";
+        note.textContent = "Checking exact GPS signal...";
       }
 
       const resetBtn = (msg) => {
@@ -1315,7 +1362,7 @@
           searchInput.value = "";
           searchInput.focus();
         }
-        resetBtn("Laptop Wi-Fi GPS is approximate — please type your area or pincode above (e.g., Nihal Vihar, 110041)");
+        resetBtn("Exact GPS unavailable on desktop — please type your area or pincode above (e.g., Nihal Vihar, 110041)");
       };
 
       if (!navigator.geolocation) {
@@ -1326,16 +1373,19 @@
         async (pos) => {
           try {
             const { latitude, longitude, accuracy } = pos.coords;
-            if (accuracy > 150) {
+            // Reject coarse desktop/laptop Wi-Fi ISP estimates (> 150m) so Narela/Gurugram never overwrite Home
+            if (!accuracy || accuracy > 150) {
               return promptManualSearch();
             }
 
             const revRes = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&addressdetails=1&lat=${latitude}&lon=${longitude}`
+              `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&accept-language=en&lat=${latitude}&lon=${longitude}`
             );
             const revData = await revRes.json();
-            const exactAddr =
-              formatCleanEnglishAddress(revData) || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+            const exactAddr = formatCleanEnglishAddress(
+              revData.address,
+              revData.display_name || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
+            );
 
             if (applyImmediately) {
               setActiveAddress(exactAddr, true, "Current Location");
@@ -1353,7 +1403,7 @@
       );
     }
 
-    // Live Area/Pincode Autocomplete in Clean English
+    // Live English-Only Area/Pincode Autocomplete via OpenStreetMap Nominatim
     let searchDebounceTimer;
     function handleLocationSearch(query) {
       clearTimeout(searchDebounceTimer);
@@ -1371,7 +1421,7 @@
           sugBox.classList.remove("hidden");
 
           const res = await fetch(
-            `https://nominatim.openstreetmap.org/search?format=json&accept-language=en&addressdetails=1&countrycodes=in&limit=5&q=${encodeURIComponent(
+            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=en&countrycodes=in&limit=5&q=${encodeURIComponent(
               query.trim()
             )}`
           );
@@ -1383,8 +1433,8 @@
 
           sugBox.innerHTML = results
             .map((place) => {
-              const cleanLabel = formatCleanEnglishAddress(place) || place.display_name;
-              const safeAttr = cleanLabel.replace(/'/g, "\\'").replace(/"/g, """);
+              const cleanName = formatCleanEnglishAddress(place.address, place.display_name);
+              const safeAttr = cleanName.replace(/'/g, "\\'").replace(/"/g, """);
               return `
                 <button
                   type="button"
@@ -1392,7 +1442,7 @@
                   class="w-full text-left px-3 py-2.5 hover:bg-emerald-50 flex items-start gap-2 transition"
                 >
                   <span class="text-xs mt-0.5">📍</span>
-                  <span class="text-xs text-slate-700 leading-snug line-clamp-2">${cleanLabel}</span>
+                  <span class="text-xs text-slate-700 leading-snug line-clamp-2">${cleanName}</span>
                 </button>
               `;
             })
