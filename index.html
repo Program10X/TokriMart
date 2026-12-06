@@ -2803,6 +2803,39 @@ function selectAddrLabel(lbl) {
   });
 }
 
+let gMapInstance = null;
+let gAutocomplete = null;
+let gMapsScriptLoading = false;
+let gMapCurrentCenter = { lat: 28.4595, lng: 77.0266 };
+let gPreferredPlaceName = '';
+
+window.ensureGoogleMapsLoaded = function ensureGoogleMapsLoaded(onReady) {
+  if (window.google && window.google.maps) {
+    initGoogleMapWidgets();
+    if (onReady) onReady();
+    return;
+  }
+  if (gMapsScriptLoading) {
+    setTimeout(() => window.ensureGoogleMapsLoaded(onReady), 200);
+    return;
+  }
+  gMapsScriptLoading = true;
+  window.onTokriGoogleMapsReady = () => {
+    gMapsScriptLoading = false;
+    initGoogleMapWidgets();
+    if (onReady) onReady();
+  };
+  const s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyBNZz_BKnc69kdIHLrYs0TyKX-7MFHQhXw&libraries=places&callback=onTokriGoogleMapsReady';
+  s.async = true;
+  s.defer = true;
+  s.onerror = () => {
+    gMapsScriptLoading = false;
+    if (onReady) onReady();
+  };
+  document.head.appendChild(s);
+};
+
 function openInlineAddrForm(editIdx = -1) {
   editingAddressIdx = editIdx;
   const modal = document.getElementById('addrSplitModal');
@@ -2830,7 +2863,7 @@ function openInlineAddrForm(editIdx = -1) {
     document.getElementById('addrPincode').value = '';
   }
   modal.classList.add('show');
-  ensureGoogleMapsLoaded(() => {
+  window.ensureGoogleMapsLoaded(() => {
     setTimeout(() => {
       if (gMapInstance && window.google && window.google.maps) {
         google.maps.event.trigger(gMapInstance, 'resize');
@@ -2845,104 +2878,11 @@ function closeInlineAddrForm() {
   document.getElementById('addrSplitModal').classList.remove('show');
 }
 
-let gMapInstance = null;
-let gGeocoder = null;
-let gGeocoderDenied = false;
-let gAutocomplete = null;
-let gMapsScriptLoading = false;
-let gMapCurrentCenter = { lat: 28.4595, lng: 77.0266 };
-let gSkipNextIdleGeocode = false;
-
-window.gm_authFailure = function() {
-  showToast('⚠️ Google Maps API key error — please search or drag map to set address.');
-};
-
-function ensureGoogleMapsLoaded(callback) {
-  if (window.google && window.google.maps) {
-    initGoogleMapWidgets();
-    if (callback) callback();
-    return;
-  }
-  if (gMapsScriptLoading) {
-    const waitTimer = setInterval(() => {
-      if (window.google && window.google.maps) {
-        clearInterval(waitTimer);
-        initGoogleMapWidgets();
-        if (callback) callback();
-      }
-    }, 150);
-    return;
-  }
-  gMapsScriptLoading = true;
-  window.__onTokriGoogleMapsReady = function() {
-    gMapsScriptLoading = false;
-    initGoogleMapWidgets();
-    if (callback) callback();
-  };
-  const script = document.createElement('script');
-  script.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyBNZz_BKnc69kdIHLrYs0TyKX-7MFHQhXw&libraries=places&callback=__onTokriGoogleMapsReady';
-  script.async = true;
-  script.defer = true;
-  script.onerror = function() {
-    gMapsScriptLoading = false;
-    showToast('⚠️ Unable to load Google Maps — enter address manually.');
-  };
-  document.head.appendChild(script);
-}
-
-function updateMapViewport(lat, lon) {
-  gMapCurrentCenter = { lat: Number(lat), lng: Number(lon) };
+function updateMapViewport(lat, lng, zoom = 16) {
+  gMapCurrentCenter = { lat, lng };
   if (gMapInstance && window.google && window.google.maps) {
-    gMapInstance.setCenter(gMapCurrentCenter);
-    gMapInstance.setZoom(17);
-  }
-}
-
-function applyGoogleGeocodeResult(result, lat, lon) {
-  const comps = result.address_components || [];
-  const getComp = (...types) => {
-    const found = comps.find(c => types.some(t => c.types.includes(t)));
-    return found ? found.long_name : '';
-  };
-  const sublocality = getComp('sublocality_level_2', 'sublocality_level_1', 'sublocality', 'neighborhood', 'route');
-  const city = getComp('locality', 'administrative_area_level_2');
-  const state = getComp('administrative_area_level_1');
-  const postal = getComp('postal_code');
-  const plusCode = (result.plus_code && (result.plus_code.compound_code || result.plus_code.global_code)) || '';
-
-  const areaTitle = [sublocality, city].filter(Boolean).join(', ') || result.name || 'Selected Location';
-  const streetVal = [plusCode, sublocality, city].filter(Boolean).join(', ') || (result.formatted_address || areaTitle);
-
-  document.getElementById('mapLocalityBold').textContent = areaTitle;
-  document.getElementById('mapCitySubtext').textContent = [city, state, postal].filter(Boolean).join(', ') || `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
-  document.getElementById('addrStreet').value = streetVal;
-  if (postal) document.getElementById('addrPincode').value = postal.replace(/[^0-9]/g, '').slice(0, 6);
-}
-
-async function reverseGeocodeNominatimFallback(lat, lon, fallbackMeta = {}) {
-  try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-    const data = await res.json();
-    const addr = (data && data.address) || {};
-    const detail = addr.neighbourhood || addr.suburb || addr.residential || addr.road || addr.city_district || addr.town || addr.village || addr.county || fallbackMeta.area || 'Selected Location';
-    const city = addr.city || addr.town || addr.state_district || fallbackMeta.city || '';
-    const state = addr.state || fallbackMeta.state || '';
-    const postcode = (addr.postcode || fallbackMeta.postal || '').toString().replace(/[^0-9]/g, '').slice(0, 6);
-
-    const boldTitle = [detail, city].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
-    document.getElementById('mapLocalityBold').textContent = boldTitle;
-    document.getElementById('mapCitySubtext').textContent = [city, state, postcode].filter(Boolean).join(', ') || `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
-    document.getElementById('addrStreet').value = boldTitle;
-    if (postcode) document.getElementById('addrPincode').value = postcode;
-  } catch (e) {
-    if (fallbackMeta.area || fallbackMeta.city) {
-      const title = [fallbackMeta.area, fallbackMeta.city].filter(Boolean).join(', ');
-      document.getElementById('mapLocalityBold').textContent = title;
-      document.getElementById('mapCitySubtext').textContent = [fallbackMeta.city, fallbackMeta.state, fallbackMeta.postal].filter(Boolean).join(', ');
-      document.getElementById('addrStreet').value = title;
-      if (fallbackMeta.postal) document.getElementById('addrPincode').value = String(fallbackMeta.postal).replace(/[^0-9]/g, '').slice(0, 6);
-    }
+    gMapInstance.panTo(gMapCurrentCenter);
+    gMapInstance.setZoom(zoom);
   }
 }
 
@@ -2956,35 +2896,23 @@ function initGoogleMapWidgets() {
     zoom: 16,
     mapTypeControl: false,
     streetViewControl: false,
-    fullscreenControl: false,
-    gestureHandling: 'greedy'
+    fullscreenControl: false
   });
 
-  // Keep #fallbackCenterPin fixed in the middle (Blinkit style) and geocode on map 'idle'
   gMapInstance.addListener('idle', () => {
-    const center = gMapInstance.getCenter();
-    if (!center) return;
-    gMapCurrentCenter = { lat: center.lat(), lng: center.lng() };
-    if (gSkipNextIdleGeocode) {
-      gSkipNextIdleGeocode = false;
-      return;
-    }
-    reverseGeocodeGoogle(gMapCurrentCenter.lat, gMapCurrentCenter.lng);
+    const c = gMapInstance.getCenter();
+    if (!c) return;
+    gMapCurrentCenter = { lat: c.lat(), lng: c.lng() };
+    const preferred = gPreferredPlaceName;
+    gPreferredPlaceName = '';
+    reverseGeocodeGoogle(gMapCurrentCenter.lat, gMapCurrentCenter.lng, { preferredName: preferred });
   });
 
-  // Clicking on the map smoothly pans that point under the fixed center pin
-  gMapInstance.addListener('click', (e) => {
-    if (e && e.latLng) {
-      gMapInstance.panTo(e.latLng);
-    }
-  });
-
-  // Google Places Autocomplete restricted to India
-  const searchInput = document.getElementById('mapSearchInput');
-  if (searchInput && google.maps.places) {
-    gAutocomplete = new google.maps.places.Autocomplete(searchInput, {
+  const searchInp = document.getElementById('mapSearchInput');
+  if (searchInp && google.maps.places) {
+    gAutocomplete = new google.maps.places.Autocomplete(searchInp, {
       componentRestrictions: { country: 'in' },
-      fields: ['geometry', 'address_components', 'formatted_address', 'name', 'plus_code']
+      fields: ['geometry', 'name', 'formatted_address', 'address_components']
     });
     gAutocomplete.addListener('place_changed', () => {
       const place = gAutocomplete.getPlace();
@@ -2992,425 +2920,443 @@ function initGoogleMapWidgets() {
         searchMapLocation();
         return;
       }
-      const loc = place.geometry.location;
-      gSkipNextIdleGeocode = true;
-      updateMapViewport(loc.lat(), loc.lng());
-      if (place.address_components) {
-        applyGoogleGeocodeResult(place, loc.lat(), loc.lng());
-      } else {
-        reverseGeocodeNominatimFallback(loc.lat(), loc.lng(), { area: place.name || '' });
-      }
+      const lat = place.geometry.location.lat();
+      const lng = place.geometry.location.lng();
+      gPreferredPlaceName = (place.name || '').trim();
+      updateMapViewport(lat, lng, 17);
+      reverseGeocodeGoogle(lat, lng, { preferredName: gPreferredPlaceName });
     });
   }
 }
 
 function reverseGeocodeGoogle(lat, lon, fallbackMeta = {}) {
-  // Route directly to free street-level Nominatim reverse-geocoding so Google Cloud Billing is not required
   reverseGeocodeNominatimFallback(lat, lon, fallbackMeta);
 }
 
 async function searchMapLocation() {
-  const query = (document.getElementById('mapSearchInput').value || '').trim();
-  if (!query) return showToast('Enter an Indian colony, city, or 6-digit pincode to search');
+  const rawQuery = (document.getElementById('mapSearchInput').value || '').trim();
+  if (!rawQuery) return showToast('Enter an Indian colony, city, or 6-digit pincode to search');
+  const preferredName = rawQuery.split(',')[0].trim();
   showToast('🔍 Searching location in India...');
+  await searchNominatimLocation(rawQuery, preferredName);
+}
+
+async function searchNominatimLocation(query, preferredName) {
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=in&addressdetails=1&limit=1`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-    const list = await res.json();
-    if (list && list[0]) {
-      const item = list[0];
-      const lat = Number(item.lat);
-      const lon = Number(item.lon);
-      gSkipNextIdleGeocode = true;
-      updateMapViewport(lat, lon);
-      await reverseGeocodeNominatimFallback(lat, lon);
-    } else {
-      showToast('Location not found in India — try another area or pincode');
+    const cleanPin = query.replace(/\s+/g, '');
+    if (/^\d{6}$/.test(cleanPin)) {
+      const pinRes = await fetch(`https://api.postalpincode.in/pincode/${cleanPin}`);
+      const pinData = await pinRes.json();
+      if (Array.isArray(pinData) && pinData[0]?.Status === 'Success' && pinData[0]?.PostOffice?.length) {
+        const po = pinData[0].PostOffice[0];
+        const areaQuery = `${po.Name}, ${po.District}, ${po.State}, India`;
+        const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(areaQuery)}&countrycodes=in&limit=1`);
+        const nomData = await nomRes.json();
+        if (Array.isArray(nomData) && nomData.length) {
+          const lat = parseFloat(nomData[0].lat);
+          const lon = parseFloat(nomData[0].lon);
+          updateMapViewport(lat, lon, 16);
+          applyDetectedLocationUI({
+            locality: `${po.Name}, ${po.District}`,
+            city: po.District,
+            state: po.State,
+            pincode: cleanPin
+          });
+          showToast(`📍 Pincode ${cleanPin}: ${po.Name}, ${po.District}`);
+          return;
+        }
+      }
     }
+
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=in&addressdetails=1&limit=1`;
+    const res = await fetch(url);
+    const results = await res.json();
+    if (!Array.isArray(results) || !results.length) {
+      showToast('⚠️ Area not found. Try adding city name or 6-digit pincode.');
+      return;
+    }
+
+    const top = results[0];
+    const lat = parseFloat(top.lat);
+    const lon = parseFloat(top.lon);
+    const addr = top.address || {};
+    const specificParts = [
+      preferredName,
+      addr.road || addr.neighbourhood || addr.suburb || addr.residential,
+      addr.city_district || addr.town || addr.city || addr.county
+    ].filter(Boolean);
+    const uniqueParts = [...new Set(specificParts.map(s => s.trim()))];
+    const locality = uniqueParts.slice(0, 3).join(', ') || preferredName || 'Gurugram';
+    const city = addr.city || addr.town || addr.state_district || addr.county || 'Gurugram';
+    const state = addr.state || 'Haryana';
+    const pincode = (addr.postcode || '').replace(/\D/g, '').slice(0, 6);
+
+    updateMapViewport(lat, lon, 16);
+    applyDetectedLocationUI({ locality, city, state, pincode });
+    showToast(`📍 Pin moved to ${locality}`);
   } catch (e) {
-    showToast('Unable to search location right now');
+    showToast('⚠️ Could not search location right now. Drag the map pin manually.');
   }
 }
 
-function detectCurrentLocation() {
-  const btn = document.getElementById('currLocBtn');
+async function reverseGeocodeNominatimFallback(lat, lon, fallbackMeta = {}) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`);
+    const data = await res.json();
+    const addr = data.address || {};
+
+    const rawParts = [
+      fallbackMeta.preferredName,
+      addr.road,
+      addr.neighbourhood || addr.suburb || addr.residential,
+      addr.city_district || addr.town || addr.village || addr.city || addr.county
+    ].filter(Boolean);
+
+    const uniqueParts = [];
+    rawParts.forEach(part => {
+      const clean = String(part).trim();
+      if (clean && !uniqueParts.some(existing => existing.toLowerCase() === clean.toLowerCase())) {
+        uniqueParts.push(clean);
+      }
+    });
+
+    const locality = uniqueParts.slice(0, 3).join(', ') || fallbackMeta.city || 'Gurugram';
+    const city = addr.city || addr.town || addr.state_district || addr.county || fallbackMeta.city || 'Gurugram';
+    const state = addr.state || fallbackMeta.state || 'Haryana';
+    const pincode = (addr.postcode || fallbackMeta.pincode || '').replace(/\D/g, '').slice(0, 6);
+
+    applyDetectedLocationUI({ locality, city, state, pincode });
+  } catch (err) {
+    if (fallbackMeta.city) {
+      applyDetectedLocationUI({
+        locality: fallbackMeta.preferredName || fallbackMeta.city,
+        city: fallbackMeta.city,
+        state: fallbackMeta.state || 'India',
+        pincode: fallbackMeta.pincode || ''
+      });
+    }
+  }
+}
+
+function applyDetectedLocationUI({ locality, city, state, pincode }) {
+  const boldEl = document.getElementById('mapLocalityBold');
+  const subEl = document.getElementById('mapCitySubtext');
+  const streetInp = document.getElementById('addrStreet');
+  const pinInp = document.getElementById('addrPincode');
+
+  if (boldEl && locality) boldEl.textContent = locality;
+  if (subEl) {
+    const subParts = [city, state, pincode].filter(Boolean);
+    subEl.textContent = subParts.join(', ') || 'India';
+  }
+  if (streetInp && locality) streetInp.value = locality;
+  if (pinInp && pincode) pinInp.value = pincode;
+}
+
+async function detectCurrentLocation() {
   const btnText = document.getElementById('currLocBtnText');
-  let finished = false;
-  btnText.textContent = 'Detecting location...';
+  const btn = document.getElementById('currLocBtn');
+  if (btnText) btnText.textContent = 'Detecting location...';
   if (btn) btn.disabled = true;
 
+  let finished = false;
   const resetBtn = () => {
-    btnText.textContent = 'Go to current location';
+    if (btnText) btnText.textContent = 'Go to current location';
     if (btn) btn.disabled = false;
   };
 
-  // Strict 5-second watchdog so the button never stays stuck on "Detecting location..."
-  const watchdogTimer = setTimeout(() => {
+  const watchdog = setTimeout(() => {
     if (!finished) {
       finished = true;
       resetBtn();
-      showToast('📍 Location timed out — please search your area or drag the map.');
+      showToast('📍 Location timed out. Drag the map or search your area above.');
     }
   }, 5000);
 
-  const resolveCoords = (lat, lon, fallbackMeta = {}, isApproxIp = false) => {
-    if (finished) return;
-    finished = true;
-    clearTimeout(watchdogTimer);
-    ensureGoogleMapsLoaded(() => {
-      gSkipNextIdleGeocode = true;
-      updateMapViewport(lat, lon);
-      reverseGeocodeGoogle(lat, lon, fallbackMeta);
-      resetBtn();
-      if (isApproxIp) {
-        showToast('📍 Showing approximate location — please search or drag the map to pinpoint.');
-      }
-    });
-  };
-
-  const fallbackToIpLocation = async () => {
-    if (finished) return;
+  const fallbackToIP = async (reasonMsg) => {
     try {
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 3500);
-      const res1 = await fetch('https://ipwho.is/', { signal: controller.signal });
-      clearTimeout(t);
-      const d1 = await res1.json();
-      if (d1 && d1.success !== false && d1.latitude && d1.longitude) {
-        resolveCoords(Number(d1.latitude), Number(d1.longitude), {
-          area: d1.city,
-          city: d1.city,
-          state: d1.region,
-          postal: d1.postal
-        }, true);
-        return;
+      let lat = null, lon = null, city = '', state = '', pincode = '';
+      try {
+        const r1 = await fetch('https://ipwho.is/');
+        const d1 = await r1.json();
+        if (d1 && d1.success) {
+          lat = d1.latitude; lon = d1.longitude;
+          city = d1.city || ''; state = d1.region || ''; pincode = (d1.postal || '').replace(/\D/g, '').slice(0, 6);
+        }
+      } catch (e) {}
+
+      if (!lat || !lon) {
+        const r2 = await fetch('https://get.geojs.io/v1/ip/geo.json');
+        const d2 = await r2.json();
+        lat = parseFloat(d2.latitude); lon = parseFloat(d2.longitude);
+        city = d2.city || ''; state = d2.region || '';
       }
-      throw new Error('ipwho.is unavailable');
-    } catch (e1) {
+
       if (!finished) {
         finished = true;
-        clearTimeout(watchdogTimer);
+        clearTimeout(watchdog);
         resetBtn();
-        showToast('⚠️ Unable to detect exact GPS — please search your area or drag the map.');
+        if (lat && lon) {
+          updateMapViewport(lat, lon, 16);
+          await reverseGeocodeNominatimFallback(lat, lon, { city, state, pincode });
+        }
+        showToast(reasonMsg || '📍 Approximate area detected. Drag pin or search exact colony.');
+      }
+    } catch (e) {
+      if (!finished) {
+        finished = true;
+        clearTimeout(watchdog);
+        resetBtn();
+        showToast('📍 Could not detect GPS. Search your colony or drag the map pin.');
       }
     }
   };
 
   if (!navigator.geolocation) {
-    fallbackToIpLocation();
+    fallbackToIP('📍 Approximate area detected. Drag pin or search exact colony.');
     return;
   }
 
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      resolveCoords(pos.coords.latitude, pos.coords.longitude, {}, false);
+    async (pos) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(watchdog);
+      resetBtn();
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      updateMapViewport(lat, lon, 17);
+      await reverseGeocodeNominatimFallback(lat, lon);
+      showToast('🎯 Exact GPS location detected!');
     },
     () => {
-      fallbackToIpLocation();
+      if (finished) return;
+      fallbackToIP('📍 GPS blocked in preview — using approximate area. Search or drag pin.');
     },
-    { enableHighAccuracy: true, timeout: 4500, maximumAge: 0 }
+    { enableHighAccuracy: true, timeout: 4200, maximumAge: 0 }
   );
 }
 
 function saveInlineAddress() {
   const name = document.getElementById('addrFullName').value.trim();
-  const mobile = document.getElementById('addrMobile').value.replace(/[^0-9]/g, '');
+  const mobile = document.getElementById('addrMobile').value.replace(/\D/g, '');
   const flat = document.getElementById('addrFlatNo').value.trim();
   const street = document.getElementById('addrStreet').value.trim();
-  const pincode = document.getElementById('addrPincode').value.replace(/[^0-9]/g, '');
+  const pincode = document.getElementById('addrPincode').value.replace(/\D/g, '');
 
   if (!name || mobile.length < 10 || !flat || !street || pincode.length < 6) {
-    showToast('⚠️ Please fill Name, 10-digit Mobile, Flat/House No., Street & 6-digit Pincode!');
+    showToast('⚠️ Please fill Name, 10-digit Mobile, Flat/House No., Area & 6-digit Pincode!');
     return;
   }
 
   const fullText = `${flat}, ${street} - ${pincode}`;
-  const entry = { label: currentAddrLabel, name, mobile, flat, street, pincode, fullText };
-
-  // Create/sync customer profile automatically if guest
-  if (!customerAccount || !customerAccount.phone) {
-    const db = getCustomersDB();
-    const existing = db[mobile] || { orders: [], addresses: [], prescriptions: [], giftCards: [] };
-    customerAccount = { ...existing, name, phone: mobile };
-    saveCustomerAccount();
-  }
-
+  const newEntry = { label: currentAddrLabel, name, mobile, flat, street, pincode, fullText };
   const list = getStructuredSavedAddresses();
+
   if (editingAddressIdx >= 0 && list[editingAddressIdx]) {
-    list[editingAddressIdx] = entry;
+    list[editingAddressIdx] = newEntry;
   } else {
-    list.unshift(entry);
+    list.unshift(newEntry);
   }
+
   persistStructuredAddresses(list);
+  selectedCheckoutAddress = newEntry;
   closeInlineAddrForm();
   renderSavedAddressCards();
-  showToast('📍 Delivery address saved!');
-  chooseAddressAndProceed(editingAddressIdx >= 0 ? editingAddressIdx : 0);
+  goToPaymentStep(newEntry);
+  showToast('✅ Address saved!');
 }
 
 function chooseAddressAndProceed(idx) {
   const list = getStructuredSavedAddresses();
   if (!list[idx]) return;
   selectedCheckoutAddress = list[idx];
+  goToPaymentStep(selectedCheckoutAddress);
+}
+
+function goToPaymentStep(addrObj) {
   const bill = calculateBillBreakdown();
-
-  document.getElementById('payAddrLabel').textContent = (selectedCheckoutAddress.label || 'Home').toUpperCase();
-  document.getElementById('payAddrRecipient').textContent = `${selectedCheckoutAddress.name}${selectedCheckoutAddress.mobile ? ' • +91 ' + selectedCheckoutAddress.mobile : ''}`;
-  document.getElementById('payAddrFullText').textContent = selectedCheckoutAddress.fullText;
-
+  document.getElementById('payAddrLabel').textContent = (addrObj.label || 'Home').toUpperCase();
+  document.getElementById('payAddrRecipient').textContent = `${addrObj.name}${addrObj.mobile ? ' • +91 ' + addrObj.mobile : ''}`;
+  document.getElementById('payAddrFullText').textContent = addrObj.fullText;
   document.getElementById('payStepSubInfo').textContent = `₹${bill.itemsTotal + bill.deliveryCharge + bill.handlingCharge + bill.donation + bill.tip - bill.discount}`;
   document.getElementById('payStepGrandTotal').textContent = `₹${bill.grandTotal}`;
   document.getElementById('placeOrderFinalBtnText').textContent = `Place Order — ₹${bill.grandTotal}`;
-
   switchDrawerStep('payment');
 }
 
 function selectPaymentMethod(mode) {
   selectedPaymentMode = mode;
   document.querySelectorAll('.pay-method-card').forEach(card => {
-    const isMatch = card.dataset.pay === mode;
-    card.classList.toggle('active', isMatch);
+    const active = card.dataset.pay === mode;
+    card.classList.toggle('active', active);
     const radio = card.querySelector('input[type="radio"]');
-    if (radio) radio.checked = isMatch;
+    if (radio) radio.checked = active;
   });
 }
 
 function confirmDirectOrder() {
-  if (!cart.length) {
-    showToast('Your basket is empty!');
-    return;
-  }
-  if (!selectedCheckoutAddress) {
-    switchDrawerStep('address');
-    return;
-  }
+  if (!cart.length) return showToast('Your basket is empty!');
+  if (!selectedCheckoutAddress) return switchDrawerStep('address');
 
   const bill = calculateBillBreakdown();
   const orderId = '#TK-' + Math.floor(10000 + Math.random() * 90000);
-  const orderDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const orderSummary = cart.map(i => `${i.name} (${i.w} × ${i.qty})`).join(', ');
+  const dateStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const summary = cart.map(i => `${i.name} (${i.w}) x${i.qty}`).join(', ');
 
-  // Save to active or address-linked customer profile
-  const phoneKey = (customerAccount && customerAccount.phone) || selectedCheckoutAddress.mobile;
-  if (phoneKey) {
+  const orderRecord = {
+    id: orderId,
+    total: bill.grandTotal,
+    date: dateStr,
+    payMode: selectedPaymentMode,
+    summary,
+    address: selectedCheckoutAddress.fullText
+  };
+  latestLiveOrder = orderRecord;
+
+  const phone = selectedCheckoutAddress.mobile || (customerAccount && customerAccount.phone);
+  if (phone && phone.length >= 10) {
     const db = getCustomersDB();
-    const prev = db[phoneKey] || {
+    const existing = db[phone] || {
       name: selectedCheckoutAddress.name,
-      phone: phoneKey,
-      orders: [],
+      phone,
       addresses: [selectedCheckoutAddress.fullText],
+      addressBooks: [selectedCheckoutAddress],
+      orders: [],
       prescriptions: [],
       giftCards: []
     };
-    customerAccount = {
-      ...prev,
-      name: prev.name || selectedCheckoutAddress.name,
-      phone: phoneKey,
-      orders: [
-        {
-          id: orderId,
-          date: orderDate,
-          total: bill.grandTotal,
-          payMode: selectedPaymentMode,
-          address: selectedCheckoutAddress.fullText,
-          summary: orderSummary
-        },
-        ...(prev.orders || [])
-      ]
-    };
-    saveCustomerAccount();
+    existing.orders = [orderRecord, ...(existing.orders || [])];
+    db[phone] = existing;
+    saveCustomersDB(db);
+    if (!customerAccount) {
+      customerAccount = existing;
+      saveCustomerAccount();
+    } else {
+      updateAccountUI();
+    }
   }
 
-  latestLiveOrder = {
-    id: orderId,
-    total: bill.grandTotal,
-    payMode: selectedPaymentMode,
-    address: selectedCheckoutAddress.fullText,
-    itemsCount: cart.reduce((s, i) => s + i.qty, 0)
-  };
-
-  // Clear cart & reset tip/donation
   cart = [];
   donationAmount = 0;
   tipAmount = 0;
   isCustomTipMode = false;
   const donChk = document.getElementById('donationCheck');
   if (donChk) donChk.checked = false;
-  document.querySelectorAll('.tip-chip').forEach(b => b.classList.remove('active'));
-  const customRow = document.getElementById('customTipRow');
-  if (customRow) customRow.classList.remove('show');
   updateCartUI();
-  toggleCart();
+  closeAllDrawers();
 
-  // Show Instant Order Confirmation Modal
-  const titleEl = document.getElementById('acctModalTitle');
-  const bodyEl = document.getElementById('acctModalBody');
-  titleEl.textContent = '🎉 Order Confirmed!';
-  bodyEl.innerHTML = `
-    <div style="text-align:center; padding:8px 4px;">
-      <div style="width:56px; height:56px; border-radius:50%; background:#dcfce7; color:#15803d; font-size:28px; display:flex; align-items:center; justify-content:center; margin:0 auto 10px;">✓</div>
+  document.getElementById('acctModalTitle').textContent = '🎉 Order Confirmed!';
+  document.getElementById('acctModalBody').innerHTML = `
+    <div style="text-align:center; padding:10px 4px;">
+      <div style="width:54px; height:54px; border-radius:50%; background:#dcfce7; color:#0c831f; font-size:28px; display:flex; align-items:center; justify-content:center; margin:0 auto 10px;">✔</div>
       <div style="font-size:18px; font-weight:800; color:var(--text);">Order Placed Successfully!</div>
-      <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">Your farm-fresh basket is being packed and will arrive within <b>4 Hours</b>.</div>
-      <div style="background:#f8fafc; border:1px solid var(--border); border-radius:14px; padding:12px; margin:14px 0; text-align:left; font-size:12.5px; line-height:1.6;">
-        <div><b>Order ID:</b> <span style="color:#0c831f; font-weight:800;">${latestLiveOrder.id}</span></div>
-        <div><b>Amount Paid:</b> ₹${latestLiveOrder.total} (${latestLiveOrder.payMode})</div>
-        <div><b>Delivering To:</b> ${latestLiveOrder.address}</div>
+      <div style="font-size:13px; font-weight:800; color:#0c831f; margin-top:4px;">Order ID: ${orderId} • ₹${orderRecord.total}</div>
+      <div style="font-size:12px; color:var(--muted); margin-top:6px; line-height:1.5;">
+        Delivering within <b>4 Hours</b> to:<br><b>${orderRecord.address}</b><br>Payment: <b>${orderRecord.payMode}</b>
       </div>
-      <div style="display:flex; gap:8px;">
-        <button onclick="closeAcctModal(); showTrackModal();" style="flex:1; padding:10px; border-radius:10px; border:none; background:#0c831f; color:#fff; font-weight:800; cursor:pointer;">🚚 Track Order</button>
-        <button onclick="openAcctSection('orders')" style="flex:1; padding:10px; border-radius:10px; border:1.5px solid var(--border); background:#fff; color:var(--text); font-weight:700; cursor:pointer;">📦 My Orders</button>
+      <div style="display:flex; gap:8px; margin-top:16px;">
+        <button onclick="closeAcctModal(); showTrackModal();" style="flex:1; background:var(--primary); color:#fff; border:none; padding:10px; border-radius:10px; font-weight:800; cursor:pointer;">🚚 Track Live Order</button>
+        <button onclick="closeAcctModal()" style="flex:1; background:#f1f5f9; color:var(--text); border:1px solid var(--border); padding:10px; border-radius:10px; font-weight:700; cursor:pointer;">Continue Shopping</button>
       </div>
     </div>`;
   document.getElementById('acctModal').classList.add('show');
 }
 
 function applyPromo() {
-  const code = document.getElementById('promoInput').value.trim().toUpperCase();
-  if (code === 'PYAAR25') {
-    discountRate = 0.25;
-    activePromoName = 'PYAAR25 (25% Bargain)';
-    updateCartUI();
-    showToast('❤️ Bargain Code PYAAR25 Applied! 25% OFF unlocked');
-  } else if (code === 'TOKRI20') {
+  const code = (document.getElementById('promoInput').value || '').trim().toUpperCase();
+  if (code === 'TOKRI20') {
     discountRate = 0.20;
     activePromoName = 'TOKRI20 (20% OFF)';
     updateCartUI();
-    showToast('🎉 Code TOKRI20 Applied! 20% OFF unlocked');
+    showToast('🎉 Code TOKRI20 applied — 20% OFF!');
+  } else if (code === 'PYAAR25') {
+    discountRate = 0.25;
+    activePromoName = 'PYAAR25 (25% OFF)';
+    updateCartUI();
+    showToast('❤️ VIP Code PYAAR25 applied — 25% OFF!');
   } else {
-    showToast('Try TOKRI20 or request a Friendly Bargain in AI Chef!');
+    showToast('⚠️ Try promo code TOKRI20 or PYAAR25');
   }
 }
 
 function applyCouponHero() {
-  discountRate = 0.20;
-  activePromoName = 'TOKRI20 (20% OFF)';
   document.getElementById('promoInput').value = 'TOKRI20';
-  updateCartUI();
-  showToast('✨ Code TOKRI20 activated for your order!');
+  applyPromo();
+  toggleCart();
 }
 
-/* Direct WhatsApp Order Submission */
-function orderOnWhatsApp() {
-  if (!cart.length) {
-    showToast('Please add some items to your basket first!');
-    return;
-  }
-
-  const bill = calculateBillBreakdown();
-  const orderId = '#TK-' + Math.floor(100000 + Math.random() * 900000);
-  const orderDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const orderSummary = cart.map(i => `${i.name} (${i.w} × ${i.qty})`).join(', ');
-
-  // Save order to logged-in customer profile if active
-  if (customerAccount && customerAccount.phone) {
-    const db = getCustomersDB();
-    const prev = db[customerAccount.phone] || { orders: [], addresses: [], prescriptions: [], giftCards: [] };
-    customerAccount = {
-      ...prev,
-      ...customerAccount,
-      orders: [{ id: orderId, date: orderDate, total: bill.grandTotal, payMode: 'WhatsApp Direct', summary: orderSummary }, ...(prev.orders || [])]
-    };
-    saveCustomerAccount();
-  }
-
-  let lines = '';
-  cart.forEach((item, idx) => {
-    lines += `${idx + 1}. *${item.name}* (${item.w}) × ${item.qty} = ₹${item.price * item.qty}\n`;
-  });
-
-  let msg = `🧺 *NEW ORDER — TOKRI MART*\n`;
-  msg += `━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `🆔 *Order ID:* ${orderId}\n`;
-  if (customerAccount && customerAccount.name) msg += `👤 *Customer:* ${customerAccount.name}\n`;
-  if (customerAccount && customerAccount.phone) msg += `📱 *Mobile:* ${customerAccount.phone}\n`;
-  if (customerAccount && customerAccount.addresses && customerAccount.addresses[0]) {
-    msg += `📍 *Address:* ${customerAccount.addresses[0]}\n`;
-  }
-  msg += `━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `🛒 *ORDER ITEMS:*\n${lines}`;
-  msg += `━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `🧾 *BILL DETAILS:*\n`;
-  msg += `• Items Total: ₹${bill.itemsTotal}\n`;
-  msg += `• Delivery Charge: ${bill.deliveryCharge === 0 ? 'FREE' : '₹' + bill.deliveryCharge}\n`;
-  msg += `• Handling Charge: ₹${bill.handlingCharge}\n`;
-  if (bill.donation > 0) msg += `• 🌾 Farmer / Annadaan Donation: +₹${bill.donation}\n`;
-  if (bill.tip > 0) msg += `• 🛵 Delivery Partner Tip: +₹${bill.tip}\n`;
-  if (bill.discount > 0) msg += `• 🎉 Promo Discount (${activePromoName}): -₹${bill.discount}\n`;
-  msg += `━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `💰 *GRAND TOTAL: ₹${bill.grandTotal}*\n\n`;
-  msg += `Please confirm my order & share delivery location link. Thank you! 🙏`;
-
-  const encoded = encodeURIComponent(msg);
-  const waUrl = `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encoded}`;
-
-  showToast('🚀 Opening WhatsApp with your itemized TOKRI bill...');
-  window.open(waUrl, '_blank');
-}
-
-function runAI(query) {
-  const q = (query || '').toLowerCase();
+function runAI(promptStr) {
+  const q = (promptStr || '').toLowerCase();
   const resBox = document.getElementById('aiResult');
   const resText = document.getElementById('aiResultText');
-  const addAllBtn = document.getElementById('aiAddAllBtn');
-  let picks = [1, 2, 3, 17], msg = "✨ <b>Monthly Kitchen Essentials:</b> Whole Wheat Flour (Atta), Basmati Rice, Cooking Oil & Salt.";
+  const addBtn = document.getElementById('aiAddAllBtn');
+  let picks = [1, 2, 3, 17];
+  let label = 'Monthly Kitchen Essentials: Whole Wheat Flour, Basmati Rice, Cold-Pressed Oil & Salt';
 
   if (q.includes('protein') || q.includes('dal') || q.includes('soya')) {
     picks = [5, 8, 16];
-    msg = "💪 <b>High-Protein Pack:</b> Red Kidney Beans (Rajma), Yellow Moong Dal & Soyabean.";
-  } else if (q.includes('tea') || q.includes('snack') || q.includes('coffee')) {
+    label = 'High-Protein Pack: Kashmiri Rajma, Yellow Moong Dal & Soyabean Chunks';
+  } else if (q.includes('tea') || q.includes('snack')) {
     picks = [19, 20, 21];
-    msg = "☕ <b>Evening Tea & Snacks:</b> Assam Strong Tea Leaves, Roasted Chickpeas & Raw Peanuts.";
-  } else if (q.includes('halwa') || q.includes('besan') || q.includes('suji')) {
+    label = 'Evening Tea & Snacks: Assam Tea Leaves, Roasted Chana & Raw Peanuts';
+  } else if (q.includes('halwa') || q.includes('suji') || q.includes('besan')) {
     picks = [14, 15, 18];
-    msg = "🥣 <b>Breakfast & Sweets Pack:</b> Fine Semolina (Suji), Pure Gram Flour (Besan) & Organic Jaggery.";
+    label = 'Breakfast & Mithai Combo: Fine Suji, Pure Besan & Organic Desi Gur';
   }
 
-  resText.innerHTML = msg;
+  resText.innerHTML = `✨ <b>AI Basket Ready:</b> ${label}`;
   resBox.style.display = 'flex';
-  addAllBtn.onclick = () => {
-    picks.forEach(id => addToCart(id));
-    toggleCart();
-  };
+  addBtn.onclick = () => addPicksAndOpenCart(picks);
 }
 
-function castVote(n) {
-  showToast('✅ Your vote is counted! Tomorrow ₹99 drop alert active.');
-  document.getElementById('vPct' + n).textContent = (parseInt(document.getElementById('vPct' + n).textContent) + 1) + '%';
+let voteCounts = { 1: 4620, 2: 3410, 3: 2010 };
+function castVote(id) {
+  voteCounts[id] += 15;
+  const total = voteCounts[1] + voteCounts[2] + voteCounts[3];
+  [1, 2, 3].forEach(i => {
+    const pct = Math.round((voteCounts[i] / total) * 100);
+    document.getElementById('vBar' + i).style.width = pct + '%';
+    document.getElementById('vPct' + i).textContent = pct + '%';
+  });
+  showToast('🗳️ Vote recorded! Tomorrow’s ₹99 flash box updated.');
 }
 
 function showTrackModal() {
-  const titleEl = document.getElementById('acctModalTitle');
-  const bodyEl = document.getElementById('acctModalBody');
-  const activeOrd = latestLiveOrder || (customerAccount && customerAccount.orders && customerAccount.orders[0]);
-  titleEl.textContent = '🚚 Live Order Tracking';
-  if (!activeOrd) {
-    bodyEl.innerHTML = `<div style="text-align:center; padding:22px 10px; color:var(--muted);">No active orders in transit right now.<br><small>Place an order from your basket to track it live!</small></div>`;
+  const ord = latestLiveOrder || (customerAccount && customerAccount.orders && customerAccount.orders[0]);
+  document.getElementById('acctModalTitle').textContent = '🚚 Live Order Tracking';
+  if (!ord) {
+    document.getElementById('acctModalBody').innerHTML = `
+      <div style="text-align:center; padding:20px 10px; color:var(--muted); font-size:13px;">
+        No active orders in transit right now.<br><small>Place a fresh order from your basket to track live 4-hour delivery!</small>
+      </div>`;
   } else {
-    bodyEl.innerHTML = `
+    document.getElementById('acctModalBody').innerHTML = `
       <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:14px; padding:12px; margin-bottom:12px;">
-        <div style="display:flex; justify-content:space-between; font-weight:800; font-size:13.5px; color:#065f46;">
-          <span>Order ${activeOrd.id}</span><span>₹${activeOrd.total}</span>
-        </div>
-        <div style="font-size:11.5px; color:#047857; margin-top:3px;">⚡ Estimated Delivery: Within 4 Hours • ${activeOrd.payMode}</div>
+        <div style="font-size:13px; font-weight:800; color:#065f46;">${ord.id} • ₹${ord.total}</div>
+        <div style="font-size:11.5px; color:#047857; margin-top:2px;">📍 ${ord.address}</div>
       </div>
-      <div style="display:flex; flex-direction:column; gap:10px; font-size:12.5px; padding-left:6px;">
-        <div>🟢 <b>Order Confirmed</b> — Received by TOKRI Mart store</div>
-        <div>🟢 <b>Quality Check & Packing</b> — Fresh staples being packed</div>
-        <div>🟡 <b>Out for Delivery</b> — Rider will reach ${activeOrd.address}</div>
+      <div style="display:flex; flex-direction:column; gap:10px; font-size:12.5px;">
+        <div>✅ <b>Order Confirmed</b> — Received at TOKRI Farm Hub (${ord.date})</div>
+        <div>🌾 <b>Quality Checked & Packed</b> — 100% Pure Veg Seal Applied</div>
+        <div>🛵 <b>Out for Express Delivery</b> — Arriving within 4 Hours</div>
       </div>`;
   }
   document.getElementById('acctModal').classList.add('show');
 }
 
-let secs = 13184;
+/* Countdown Timer */
+let dealSecs = 13184;
 setInterval(() => {
-  secs--;
-  const h = String(Math.floor(secs / 3600)).padStart(2, '0');
-  const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-  const s = String(secs % 60).padStart(2, '0');
-  document.getElementById('timer').textContent = `${h}:${m}:${s}`;
+  if (dealSecs > 0) dealSecs--;
+  const h = String(Math.floor(dealSecs / 3600)).padStart(2, '0');
+  const m = String(Math.floor((dealSecs % 3600) / 60)).padStart(2, '0');
+  const s = String(dealSecs % 60).padStart(2, '0');
+  const el = document.getElementById('timer');
+  if (el) el.textContent = `${h}:${m}:${s}`;
 }, 1000);
 
+/* Initial Render */
 renderProducts();
 updateCartUI();
 updateAccountUI();
