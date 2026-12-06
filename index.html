@@ -688,6 +688,21 @@
     background: #fff; padding: 13px 15px; border-top: 1px solid var(--border);
     display: flex; align-items: flex-start; gap: 10px;
   }
+  .gps-confirm-overlay {
+    position: absolute; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 35;
+    display: none; align-items: center; justify-content: center; padding: 18px;
+    backdrop-filter: blur(4px);
+  }
+  .gps-confirm-overlay.show { display: flex; }
+  .gps-confirm-card {
+    background: #fff; width: 100%; max-width: 410px; border-radius: 20px; padding: 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); border: 1.5px solid #86efac;
+    animation: popIn 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.92); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
   .addr-form-col {
     padding: 18px 20px; display: flex; flex-direction: column; overflow-y: auto; background: #fff;
   }
@@ -1127,7 +1142,26 @@
 
 <!-- Blinkit-Style Two-Column Split Modal for + Add a New Address -->
 <div class="modal-backdrop" id="addrSplitModal" style="z-index:220;" onclick="if(event.target===this) closeInlineAddrForm()">
-  <div class="addr-split-box">
+  <div class="addr-split-box" style="position:relative;">
+    <!-- GPS Auto-Detected Confirmation Overlay -->
+    <div class="gps-confirm-overlay" id="gpsConfirmOverlay">
+      <div class="gps-confirm-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+          <span style="background:#dcfce7; color:#065f46; font-size:11px; font-weight:800; padding:4px 10px; border-radius:99px;">📍 GPS LOCATION AUTO-SAVED</span>
+          <button type="button" onclick="dismissGpsConfirmCard()" style="border:none; background:#f1f5f9; width:26px; height:26px; border-radius:50%; font-size:13px; cursor:pointer;">✕</button>
+        </div>
+        <h4 style="font-size:16px; font-weight:800; color:var(--text); margin-bottom:6px;">Confirm Delivery Address</h4>
+        <div style="background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:11px 12px; margin-bottom:14px;">
+          <div style="font-size:13.5px; font-weight:800; color:var(--text);" id="gpsConfirmLocality">Detected Locality</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:2px;" id="gpsConfirmSubtext">City, State - Pincode</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" onclick="confirmGpsAddressAndProceed()" style="width:100%; background:#0c831f; color:#fff; border:none; padding:11px 14px; border-radius:11px; font-weight:800; font-size:13.5px; cursor:pointer; box-shadow:0 6px 16px rgba(12,131,31,0.25);">✅ Confirm & Proceed to Payment</button>
+          <button type="button" onclick="editGpsFlatNo()" style="width:100%; background:#f0fdf4; color:#065f46; border:1.5px solid #86efac; padding:10px 14px; border-radius:11px; font-weight:800; font-size:13px; cursor:pointer;">✏️ Edit House / Flat No.</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Left Side: Interactive Google Map & Location Panel -->
     <div class="addr-map-col">
       <div class="addr-map-search">
@@ -2779,7 +2813,7 @@ function renderSavedAddressCards() {
     return;
   }
   container.innerHTML = list.map((addr, idx) => {
-    const icon = addr.label === 'Work' ? '🏢' : (addr.label === 'Other' ? '📍' : '🏠');
+    const icon = addr.label === 'Work' ? '🏢' : (addr.label === 'GPS Location' ? '🛰️' : (addr.label === 'Other' ? '📍' : '🏠'));
     const isSel = selectedCheckoutAddress && selectedCheckoutAddress.fullText === addr.fullText;
     return `
       <div class="saved-addr-card ${isSel ? 'selected' : ''}" onclick="chooseAddressAndProceed(${idx})">
@@ -2838,6 +2872,7 @@ window.ensureGoogleMapsLoaded = function ensureGoogleMapsLoaded(onReady) {
 
 function openInlineAddrForm(editIdx = -1) {
   editingAddressIdx = editIdx;
+  dismissGpsConfirmCard();
   const modal = document.getElementById('addrSplitModal');
   const title = document.getElementById('inlineAddrFormTitle');
   const list = getStructuredSavedAddresses();
@@ -2875,7 +2910,91 @@ function openInlineAddrForm(editIdx = -1) {
 
 function closeInlineAddrForm() {
   editingAddressIdx = -1;
+  dismissGpsConfirmCard();
   document.getElementById('addrSplitModal').classList.remove('show');
+}
+
+function dismissGpsConfirmCard() {
+  const ov = document.getElementById('gpsConfirmOverlay');
+  if (ov) ov.classList.remove('show');
+}
+
+let autoSavedGpsEntry = null;
+
+function autoSaveAndPromptGpsAddress({ locality, city, state, pincode }) {
+  const streetVal = locality || [city, state].filter(Boolean).join(', ') || 'Current GPS Location';
+  const pinVal = (pincode || '').replace(/\D/g, '').slice(0, 6);
+  const subSummary = [city, state, pinVal].filter(Boolean).join(', ') || 'India';
+  const fullText = pinVal ? `${streetVal}, ${subSummary}` : `${streetVal}${city ? ', ' + city : ''}`;
+
+  const recName = (customerAccount && customerAccount.name)
+    ? customerAccount.name
+    : ((document.getElementById('addrFullName').value || '').trim() || 'Guest Customer');
+  const recMobile = (customerAccount && customerAccount.phone)
+    ? customerAccount.phone
+    : ((document.getElementById('addrMobile').value || '').replace(/\D/g, '') || '');
+
+  const gpsEntry = {
+    label: 'GPS Location',
+    name: recName,
+    mobile: recMobile,
+    flat: '',
+    street: streetVal,
+    pincode: pinVal,
+    fullText
+  };
+
+  const list = getStructuredSavedAddresses();
+  const existingGpsIdx = list.findIndex(item => item.label === 'GPS Location');
+  if (existingGpsIdx >= 0) {
+    list[existingGpsIdx] = gpsEntry;
+    editingAddressIdx = existingGpsIdx;
+  } else {
+    list.unshift(gpsEntry);
+    editingAddressIdx = 0;
+  }
+  persistStructuredAddresses(list);
+  renderSavedAddressCards();
+
+  autoSavedGpsEntry = gpsEntry;
+  selectedCheckoutAddress = gpsEntry;
+
+  const locEl = document.getElementById('gpsConfirmLocality');
+  const subEl = document.getElementById('gpsConfirmSubtext');
+  if (locEl) locEl.textContent = streetVal;
+  if (subEl) subEl.textContent = subSummary;
+
+  const ov = document.getElementById('gpsConfirmOverlay');
+  if (ov) ov.classList.add('show');
+}
+
+function confirmGpsAddressAndProceed() {
+  if (!autoSavedGpsEntry) return;
+  selectedCheckoutAddress = autoSavedGpsEntry;
+  dismissGpsConfirmCard();
+  closeInlineAddrForm();
+  goToPaymentStep(autoSavedGpsEntry);
+  showToast('✅ GPS Delivery Address confirmed!');
+}
+
+function editGpsFlatNo() {
+  dismissGpsConfirmCard();
+  if (autoSavedGpsEntry) {
+    if (!document.getElementById('addrFullName').value.trim()) {
+      document.getElementById('addrFullName').value = autoSavedGpsEntry.name || 'Guest Customer';
+    }
+    if (!document.getElementById('addrMobile').value.trim() && autoSavedGpsEntry.mobile) {
+      document.getElementById('addrMobile').value = autoSavedGpsEntry.mobile;
+    }
+    document.getElementById('addrStreet').value = autoSavedGpsEntry.street || '';
+    document.getElementById('addrPincode').value = autoSavedGpsEntry.pincode || '';
+  }
+  const flatInp = document.getElementById('addrFlatNo');
+  if (flatInp) {
+    flatInp.focus();
+    flatInp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  showToast('✏️ Enter Flat / House No. and tap Save Address & Proceed');
 }
 
 function updateMapViewport(lat, lng, zoom = 16) {
@@ -3030,16 +3149,18 @@ async function reverseGeocodeNominatimFallback(lat, lon, fallbackMeta = {}) {
     const state = addr.state || fallbackMeta.state || 'Haryana';
     const pincode = (addr.postcode || fallbackMeta.pincode || '').replace(/\D/g, '').slice(0, 6);
 
-    applyDetectedLocationUI({ locality, city, state, pincode });
+    const result = { locality, city, state, pincode };
+    applyDetectedLocationUI(result);
+    return result;
   } catch (err) {
-    if (fallbackMeta.city) {
-      applyDetectedLocationUI({
-        locality: fallbackMeta.preferredName || fallbackMeta.city,
-        city: fallbackMeta.city,
-        state: fallbackMeta.state || 'India',
-        pincode: fallbackMeta.pincode || ''
-      });
-    }
+    const fallbackResult = {
+      locality: fallbackMeta.preferredName || fallbackMeta.city || 'Current Location',
+      city: fallbackMeta.city || 'Gurugram',
+      state: fallbackMeta.state || 'India',
+      pincode: (fallbackMeta.pincode || '').replace(/\D/g, '').slice(0, 6)
+    };
+    applyDetectedLocationUI(fallbackResult);
+    return fallbackResult;
   }
 }
 
@@ -3107,9 +3228,10 @@ async function detectCurrentLocation() {
           if (gMapInstance && window.google && window.google.maps) {
             gMapInstance.setCenter(posObj);
           }
-          await reverseGeocode(posObj.lat, posObj.lng, { city, state, pincode });
+          const geoInfo = await reverseGeocode(posObj.lat, posObj.lng, { city, state, pincode });
+          if (geoInfo) autoSaveAndPromptGpsAddress(geoInfo);
         }
-        showToast(reasonMsg || '📍 Approximate area detected. Drag pin or search exact colony.');
+        showToast(reasonMsg || '📍 Approximate area detected & auto-saved.');
       }
     } catch (e) {
       if (!finished) {
@@ -3140,8 +3262,11 @@ async function detectCurrentLocation() {
       if (gMapInstance && window.google && window.google.maps) {
         gMapInstance.setCenter(pos);
       }
-      await reverseGeocode(pos.lat, pos.lng);
-      showToast('🎯 Exact GPS location detected!');
+      const geoInfo = await reverseGeocode(pos.lat, pos.lng);
+      if (geoInfo) {
+        autoSaveAndPromptGpsAddress(geoInfo);
+      }
+      showToast('🎯 Exact GPS location detected & auto-saved!');
     },
     () => {
       if (finished) return;
@@ -3158,13 +3283,21 @@ function saveInlineAddress() {
   const street = document.getElementById('addrStreet').value.trim();
   const pincode = document.getElementById('addrPincode').value.replace(/\D/g, '');
 
-  if (!name || mobile.length < 10 || !flat || !street || pincode.length < 6) {
+  const isEditingGps = editingAddressIdx >= 0 && autoSavedGpsEntry && getStructuredSavedAddresses()[editingAddressIdx]?.label === 'GPS Location';
+  if (!isEditingGps && (!name || mobile.length < 10 || !flat || !street || pincode.length < 6)) {
     showToast('⚠️ Please fill Name, 10-digit Mobile, Flat/House No., Area & 6-digit Pincode!');
     return;
   }
+  if (!street) {
+    showToast('⚠️ Please enter Area / Sector / Locality!');
+    return;
+  }
 
-  const fullText = `${flat}, ${street} - ${pincode}`;
-  const newEntry = { label: currentAddrLabel, name, mobile, flat, street, pincode, fullText };
+  const finalName = name || (customerAccount && customerAccount.name) || 'Guest Customer';
+  const finalMobile = mobile || (customerAccount && customerAccount.phone) || '';
+  const finalLabel = isEditingGps ? 'GPS Location' : currentAddrLabel;
+  const fullText = [flat, street].filter(Boolean).join(', ') + (pincode ? ` - ${pincode}` : '');
+  const newEntry = { label: finalLabel, name: finalName, mobile: finalMobile, flat, street, pincode, fullText };
   const list = getStructuredSavedAddresses();
 
   if (editingAddressIdx >= 0 && list[editingAddressIdx]) {
