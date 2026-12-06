@@ -656,8 +656,16 @@
   .addr-map-frame-wrap {
     position: relative; flex: 1; min-height: 290px; background: #e2e8f0; overflow: hidden;
   }
-  .addr-map-frame-wrap iframe {
+  .addr-map-frame-wrap iframe, #googleMapCanvas {
     width: 100%; height: 100%; border: 0; display: block;
+  }
+  .pac-container {
+    z-index: 9999 !important;
+    border-radius: 12px;
+    margin-top: 4px;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+    border: 1px solid var(--border);
+    font-family: 'Plus Jakarta Sans', sans-serif;
   }
   .addr-center-pin {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -88%);
@@ -1120,17 +1128,17 @@
 <!-- Blinkit-Style Two-Column Split Modal for + Add a New Address -->
 <div class="modal-backdrop" id="addrSplitModal" style="z-index:220;" onclick="if(event.target===this) closeInlineAddrForm()">
   <div class="addr-split-box">
-    <!-- Left Side: Interactive Map & Location Panel -->
+    <!-- Left Side: Interactive Google Map & Location Panel -->
     <div class="addr-map-col">
       <div class="addr-map-search">
         <span style="font-size:14px;">🔍</span>
-        <input type="text" id="mapSearchInput" placeholder="Search for area, street name..." onkeydown="if(event.key==='Enter') searchMapLocation()">
+        <input type="text" id="mapSearchInput" placeholder="Search for area, street name..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); searchMapLocation(); }">
         <button type="button" onclick="searchMapLocation()" style="border:none; background:#0c831f; color:#fff; padding:4px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">Go</button>
       </div>
 
       <div class="addr-map-frame-wrap">
-        <iframe id="osmMapFrame" src="https://www.openstreetmap.org/export/embed.html?bbox=77.0166%2C28.4495%2C77.0366%2C28.4695&layer=mapnik" title="Delivery Location Map"></iframe>
-        <div class="addr-center-pin">
+        <div id="googleMapCanvas"></div>
+        <div class="addr-center-pin" id="fallbackCenterPin">
           <div class="addr-pin-bubble">Your order will be delivered here</div>
           <svg width="36" height="44" viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M18 0C8.06 0 0 8.06 0 18C0 30.6 18 44 18 44C18 44 36 30.6 36 18C36 8.06 27.94 0 18 0Z" fill="#dc2626"/>
@@ -2822,6 +2830,14 @@ function openInlineAddrForm(editIdx = -1) {
     document.getElementById('addrPincode').value = '';
   }
   modal.classList.add('show');
+  ensureGoogleMapsLoaded(() => {
+    setTimeout(() => {
+      if (gMapInstance && window.google && window.google.maps) {
+        google.maps.event.trigger(gMapInstance, 'resize');
+        if (gMapMarker) gMapInstance.setCenter(gMapMarker.getPosition());
+      }
+    }, 120);
+  });
 }
 
 function closeInlineAddrForm() {
@@ -2829,107 +2845,220 @@ function closeInlineAddrForm() {
   document.getElementById('addrSplitModal').classList.remove('show');
 }
 
-function updateMapViewport(lat, lon) {
-  const delta = 0.008;
-  const bbox = `${(lon - delta).toFixed(5)}%2C${(lat - delta).toFixed(5)}%2C${(lon + delta).toFixed(5)}%2C${(lat + delta).toFixed(5)}`;
-  const frame = document.getElementById('osmMapFrame');
-  if (frame) {
-    frame.src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik`;
+let gMapInstance = null;
+let gMapMarker = null;
+let gGeocoder = null;
+let gAutocomplete = null;
+let gMapsScriptLoading = false;
+
+function ensureGoogleMapsLoaded(callback) {
+  if (window.google && window.google.maps && window.google.maps.places) {
+    if (!gMapInstance) initGoogleMapWidgets();
+    if (callback) callback();
+    return;
+  }
+  if (gMapsScriptLoading) {
+    const waitTimer = setInterval(() => {
+      if (window.google && window.google.maps && window.google.maps.places) {
+        clearInterval(waitTimer);
+        if (!gMapInstance) initGoogleMapWidgets();
+        if (callback) callback();
+      }
+    }, 150);
+    return;
+  }
+  gMapsScriptLoading = true;
+  window.__onGoogleMapsReady = () => {
+    gMapsScriptLoading = false;
+    initGoogleMapWidgets();
+    if (callback) callback();
+  };
+  const script = document.createElement('script');
+  script.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyBNZz_BKnc69kdIHLrYs0TyKX-7MFHQhXw&libraries=places&callback=__onGoogleMapsReady';
+  script.async = true;
+  script.defer = true;
+  document.head.appendChild(script);
+}
+
+function initGoogleMapWidgets() {
+  const mapEl = document.getElementById('googleMapCanvas');
+  if (!mapEl || !window.google || !window.google.maps) return;
+  if (gMapInstance) return;
+
+  const defaultLatLng = { lat: 28.4595, lng: 77.0266 }; // Sector 14, Gurugram
+  gMapInstance = new google.maps.Map(mapEl, {
+    center: defaultLatLng,
+    zoom: 16,
+    mapTypeControl: false,
+    streetViewControl: false,
+    fullscreenControl: false
+  });
+
+  gGeocoder = new google.maps.Geocoder();
+
+  // Hide static SVG overlay once interactive draggable Google Map marker is active
+  const fallbackPin = document.getElementById('fallbackCenterPin');
+  if (fallbackPin) fallbackPin.style.display = 'none';
+
+  gMapMarker = new google.maps.Marker({
+    position: defaultLatLng,
+    map: gMapInstance,
+    draggable: true,
+    animation: google.maps.Animation.DROP,
+    title: 'Drag pin to exact delivery location'
+  });
+
+  // Update address automatically when user drags the pin
+  gMapMarker.addListener('dragend', () => {
+    const pos = gMapMarker.getPosition();
+    if (pos) {
+      gMapInstance.panTo(pos);
+      reverseGeocodeGoogle(pos.lat(), pos.lng());
+    }
+  });
+
+  // Also allow clicking anywhere on the map to move the pin
+  gMapInstance.addListener('click', (e) => {
+    if (e && e.latLng) {
+      gMapMarker.setPosition(e.latLng);
+      gMapInstance.panTo(e.latLng);
+      reverseGeocodeGoogle(e.latLng.lat(), e.latLng.lng());
+    }
+  });
+
+  // Google Places Autocomplete restricted to India
+  const searchInput = document.getElementById('mapSearchInput');
+  if (searchInput && google.maps.places) {
+    gAutocomplete = new google.maps.places.Autocomplete(searchInput, {
+      componentRestrictions: { country: 'in' },
+      fields: ['geometry', 'address_components', 'formatted_address', 'name', 'plus_code']
+    });
+    gAutocomplete.addListener('place_changed', () => {
+      const place = gAutocomplete.getPlace();
+      if (!place || !place.geometry || !place.geometry.location) {
+        searchMapLocation();
+        return;
+      }
+      const loc = place.geometry.location;
+      updateMapViewport(loc.lat(), loc.lng());
+      applyGoogleGeocodeResult(place, loc.lat(), loc.lng());
+    });
   }
 }
 
-async function searchMapLocation() {
+function updateMapViewport(lat, lon) {
+  const latLng = { lat: Number(lat), lng: Number(lon) };
+  if (gMapInstance && gMapMarker) {
+    gMapInstance.setCenter(latLng);
+    gMapInstance.setZoom(17);
+    gMapMarker.setPosition(latLng);
+  }
+}
+
+function parseGoogleAddressComponents(result) {
+  const comps = (result && result.address_components) || [];
+  let plusCode = (result && result.plus_code && result.plus_code.compound_code)
+    ? result.plus_code.compound_code.split(' ')[0]
+    : '';
+  let premise = '';
+  let route = '';
+  let sublocality3 = '';
+  let sublocality2 = '';
+  let sublocality1 = '';
+  let locality = '';
+  let adminArea2 = '';
+  let state = '';
+  let postalCode = '';
+
+  comps.forEach(c => {
+    const types = c.types || [];
+    if (types.includes('plus_code') && !plusCode) plusCode = c.short_name || c.long_name;
+    if (types.includes('premise') || types.includes('subpremise')) premise = c.long_name;
+    if (types.includes('route')) route = c.long_name;
+    if (types.includes('sublocality_level_3')) sublocality3 = c.long_name;
+    if (types.includes('sublocality_level_2')) sublocality2 = c.long_name;
+    if (types.includes('sublocality_level_1') || types.includes('sublocality') || types.includes('neighborhood')) sublocality1 = c.long_name;
+    if (types.includes('locality')) locality = c.long_name;
+    if (types.includes('administrative_area_level_2')) adminArea2 = c.long_name;
+    if (types.includes('administrative_area_level_1')) state = c.long_name;
+    if (types.includes('postal_code')) postalCode = c.long_name;
+  });
+
+  const streetColony = [premise, route, sublocality3, sublocality2, sublocality1]
+    .filter((v, i, arr) => v && arr.indexOf(v) === i)
+    .join(', ');
+  const city = locality || adminArea2 || '';
+  const areaBold = [plusCode, streetColony || (result && result.name) || city || 'Selected Location']
+    .filter(Boolean)
+    .join(' • ');
+  const pin = String(postalCode || '').replace(/[^0-9]/g, '').slice(0, 6);
+
+  return { plusCode, streetColony, city, state, pin, areaBold };
+}
+
+function applyGoogleGeocodeResult(result, lat, lon) {
+  const parsed = parseGoogleAddressComponents(result);
+  const localityDisplay = parsed.streetColony || parsed.city || 'Pinned Location';
+  document.getElementById('mapLocalityBold').textContent = parsed.areaBold || localityDisplay;
+  document.getElementById('mapCitySubtext').textContent = [parsed.city, parsed.state, parsed.pin].filter(Boolean).join(', ') || `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+
+  const streetWithPlus = [parsed.plusCode, parsed.streetColony || parsed.city].filter(Boolean).join(', ');
+  document.getElementById('addrStreet').value = [streetWithPlus, parsed.city].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
+  if (parsed.pin) document.getElementById('addrPincode').value = parsed.pin;
+  showToast(`📍 Pinned: ${localityDisplay}${parsed.pin ? ' (' + parsed.pin + ')' : ''}`);
+}
+
+function reverseGeocodeGoogle(lat, lon, fallbackMeta = {}) {
+  ensureGoogleMapsLoaded(() => {
+    if (!gGeocoder) gGeocoder = new google.maps.Geocoder();
+    gGeocoder.geocode({ location: { lat: Number(lat), lng: Number(lon) } }, (results, status) => {
+      if (status === 'OK' && results && results[0]) {
+        // Prefer result with plus_code or street_address/sublocality
+        const best = results.find(r => r.plus_code || (r.types && (r.types.includes('street_address') || r.types.includes('sublocality')))) || results[0];
+        applyGoogleGeocodeResult(best, lat, lon);
+      } else {
+        const area = fallbackMeta.area || fallbackMeta.city || 'Gurugram';
+        const city = fallbackMeta.city || '';
+        const state = fallbackMeta.state || '';
+        const pin = String(fallbackMeta.postal || '').replace(/[^0-9]/g, '').slice(0, 6);
+        document.getElementById('mapLocalityBold').textContent = area;
+        document.getElementById('mapCitySubtext').textContent = [city, state, pin].filter(Boolean).join(', ');
+        document.getElementById('addrStreet').value = [area, city].filter(Boolean).join(', ');
+        if (pin) document.getElementById('addrPincode').value = pin;
+      }
+    });
+  });
+}
+
+function searchMapLocation() {
   const query = (document.getElementById('mapSearchInput').value || '').trim();
   if (!query) return showToast('Enter an Indian colony, city, or 6-digit pincode to search');
-  showToast('🔍 Searching Indian location...');
-  try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=in&q=${encodeURIComponent(query)}`);
-    const data = await res.json();
-    if (data && data[0]) {
-      const place = data[0];
-      const lat = parseFloat(place.lat);
-      const lon = parseFloat(place.lon);
-      updateMapViewport(lat, lon);
-      const addr = place.address || {};
-      const area = addr.suburb || addr.neighbourhood || addr.road || addr.residential || addr.village || place.name || query;
-      const city = addr.city || addr.town || addr.county || addr.state_district || '';
-      const state = addr.state || '';
-      const rawPin = addr.postcode || (/^\d{6}$/.test(query) ? query : '');
-      const pin = String(rawPin).replace(/[^0-9]/g, '').slice(0, 6);
-
-      document.getElementById('mapLocalityBold').textContent = area;
-      document.getElementById('mapCitySubtext').textContent = [city, state, pin].filter(Boolean).join(', ');
-      document.getElementById('addrStreet').value = [area, city].filter(Boolean).join(', ');
-      if (pin) document.getElementById('addrPincode').value = pin;
-      showToast(`📍 Pinned: ${area}${pin ? ' (' + pin + ')' : ''}`);
-      return;
-    }
-
-    // Fallback for 6-digit Indian pincodes via India Post API
-    const pinOnly = query.replace(/[^0-9]/g, '');
-    if (pinOnly.length === 6) {
-      const pRes = await fetch(`https://api.postalpincode.in/pincode/${pinOnly}`);
-      const pData = await pRes.json();
-      if (pData && pData[0] && pData[0].Status === 'Success' && pData[0].PostOffice && pData[0].PostOffice[0]) {
-        const po = pData[0].PostOffice[0];
-        const area = po.Name || po.Block || po.District;
-        const city = po.District || '';
-        const state = po.State || '';
-        document.getElementById('mapLocalityBold').textContent = area;
-        document.getElementById('mapCitySubtext').textContent = [city, state, pinOnly].filter(Boolean).join(', ');
-        document.getElementById('addrStreet').value = [area, city].filter(Boolean).join(', ');
-        document.getElementById('addrPincode').value = pinOnly;
-        // Re-center map on District/State
-        const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(city + ', ' + state)}`);
-        const geoData = await geoRes.json();
-        if (geoData && geoData[0]) updateMapViewport(parseFloat(geoData[0].lat), parseFloat(geoData[0].lon));
-        showToast(`📍 Pincode ${pinOnly}: ${area}, ${city}`);
-        return;
+  showToast('🔍 Searching Google Maps...');
+  ensureGoogleMapsLoaded(() => {
+    if (!gGeocoder) gGeocoder = new google.maps.Geocoder();
+    gGeocoder.geocode({ address: query, componentRestrictions: { country: 'IN' } }, (results, status) => {
+      if (status === 'OK' && results && results[0]) {
+        const res = results[0];
+        const loc = res.geometry.location;
+        updateMapViewport(loc.lat(), loc.lng());
+        applyGoogleGeocodeResult(res, loc.lat(), loc.lng());
+      } else {
+        showToast('Location not found in India — select from the dropdown suggestions');
       }
-    }
-
-    showToast('Location not found in India — try another colony, city, or pincode');
-  } catch (e) {
-    showToast('Unable to search map right now. Please enter address manually.');
-  }
+    });
+  });
 }
 
 function detectCurrentLocation() {
   const btnText = document.getElementById('currLocBtnText');
   btnText.textContent = 'Detecting location...';
 
-  const applyResolvedCoordinates = async (lat, lon, fallbackMeta = {}) => {
-    updateMapViewport(lat, lon);
-    try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`);
-      const data = await res.json();
-      const addr = (data && data.address) || {};
-      const displayFirst = data && data.display_name ? data.display_name.split(',')[0].trim() : '';
-      const area = addr.neighbourhood || addr.suburb || addr.residential || addr.road || addr.city_district || addr.town || addr.village || addr.county || addr.city || fallbackMeta.area || fallbackMeta.city || displayFirst || 'Gurugram';
-      const city = addr.city || addr.town || addr.county || addr.state_district || fallbackMeta.city || '';
-      const state = addr.state || fallbackMeta.state || '';
-      const rawPin = addr.postcode || fallbackMeta.postal || '';
-      const pin = String(rawPin).replace(/[^0-9]/g, '').slice(0, 6);
-
-      document.getElementById('mapLocalityBold').textContent = area;
-      document.getElementById('mapCitySubtext').textContent = [city, state, pin].filter(Boolean).join(', ');
-      document.getElementById('addrStreet').value = [area, city].filter(Boolean).join(', ');
-      if (pin) document.getElementById('addrPincode').value = pin;
-      showToast(`🎯 Location detected: ${area}`);
-    } catch (err) {
-      const area = fallbackMeta.area || fallbackMeta.city || 'Gurugram';
-      const city = fallbackMeta.city || '';
-      const state = fallbackMeta.state || '';
-      const pin = String(fallbackMeta.postal || '').replace(/[^0-9]/g, '').slice(0, 6);
-
-      document.getElementById('mapLocalityBold').textContent = area;
-      document.getElementById('mapCitySubtext').textContent = [city, state, pin].filter(Boolean).join(', ') || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-      document.getElementById('addrStreet').value = [area, city].filter(Boolean).join(', ');
-      if (pin) document.getElementById('addrPincode').value = pin;
-      showToast(`🎯 Location detected: ${area}`);
-    } finally {
+  const resolveCoords = (lat, lon, fallbackMeta = {}) => {
+    ensureGoogleMapsLoaded(() => {
+      updateMapViewport(lat, lon);
+      reverseGeocodeGoogle(lat, lon, fallbackMeta);
       btnText.textContent = 'Go to current location';
-    }
+    });
   };
 
   const fallbackToIpLocation = async () => {
@@ -2937,7 +3066,7 @@ function detectCurrentLocation() {
       const res1 = await fetch('https://ipwho.is/');
       const d1 = await res1.json();
       if (d1 && d1.success !== false && d1.latitude && d1.longitude) {
-        await applyResolvedCoordinates(Number(d1.latitude), Number(d1.longitude), {
+        resolveCoords(Number(d1.latitude), Number(d1.longitude), {
           area: d1.city,
           city: d1.city,
           state: d1.region,
@@ -2951,7 +3080,7 @@ function detectCurrentLocation() {
         const res2 = await fetch('https://get.geojs.io/v1/ip/geo.json');
         const d2 = await res2.json();
         if (d2 && d2.latitude && d2.longitude) {
-          await applyResolvedCoordinates(Number(d2.latitude), Number(d2.longitude), {
+          resolveCoords(Number(d2.latitude), Number(d2.longitude), {
             area: d2.city,
             city: d2.city,
             state: d2.region,
@@ -2960,8 +3089,7 @@ function detectCurrentLocation() {
           return;
         }
       } catch (e2) {
-        // Final graceful fallback if network is offline
-        await applyResolvedCoordinates(28.4595, 77.0266, {
+        resolveCoords(28.4595, 77.0266, {
           area: 'Sector 14',
           city: 'Gurugram',
           state: 'Haryana',
@@ -2978,10 +3106,9 @@ function detectCurrentLocation() {
 
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      applyResolvedCoordinates(pos.coords.latitude, pos.coords.longitude);
+      resolveCoords(pos.coords.latitude, pos.coords.longitude);
     },
     () => {
-      // Silently fall back to IP geolocation without showing any error alert
       fallbackToIpLocation();
     },
     { enableHighAccuracy: true, timeout: 6000 }
