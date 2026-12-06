@@ -660,7 +660,7 @@
     width: 100%; height: 100%; border: 0; display: block;
   }
   .pac-container {
-    z-index: 9999 !important;
+    z-index: 99999 !important;
     border-radius: 12px;
     margin-top: 4px;
     box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
@@ -2847,46 +2847,103 @@ function closeInlineAddrForm() {
 
 let gMapInstance = null;
 let gGeocoder = null;
+let gGeocoderDenied = false;
 let gAutocomplete = null;
 let gMapsScriptLoading = false;
 let gMapCurrentCenter = { lat: 28.4595, lng: 77.0266 };
 let gSkipNextIdleGeocode = false;
 
 window.gm_authFailure = function() {
-  showToast('⚠️ Google Maps API key error or billing disabled — using smart search fallback.');
+  showToast('⚠️ Google Maps API key error — please search or drag map to set address.');
 };
 
 function ensureGoogleMapsLoaded(callback) {
-  if (window.google && window.google.maps && window.google.maps.places) {
-    if (!gMapInstance) initGoogleMapWidgets();
+  if (window.google && window.google.maps) {
+    initGoogleMapWidgets();
     if (callback) callback();
     return;
   }
   if (gMapsScriptLoading) {
     const waitTimer = setInterval(() => {
-      if (window.google && window.google.maps && window.google.maps.places) {
+      if (window.google && window.google.maps) {
         clearInterval(waitTimer);
-        if (!gMapInstance) initGoogleMapWidgets();
+        initGoogleMapWidgets();
         if (callback) callback();
       }
     }, 150);
     return;
   }
   gMapsScriptLoading = true;
-  window.__onGoogleMapsReady = () => {
+  window.__onTokriGoogleMapsReady = function() {
     gMapsScriptLoading = false;
     initGoogleMapWidgets();
     if (callback) callback();
   };
   const script = document.createElement('script');
-  script.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyBNZz_BKnc69kdIHLrYs0TyKX-7MFHQhXw&libraries=places&callback=__onGoogleMapsReady';
+  script.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyBNZz_BKnc69kdIHLrYs0TyKX-7MFHQhXw&libraries=places&callback=__onTokriGoogleMapsReady';
   script.async = true;
   script.defer = true;
-  script.onerror = () => {
+  script.onerror = function() {
     gMapsScriptLoading = false;
-    showToast('⚠️ Unable to load Google Maps script. Check internet or API key.');
+    showToast('⚠️ Unable to load Google Maps — enter address manually.');
   };
   document.head.appendChild(script);
+}
+
+function updateMapViewport(lat, lon) {
+  gMapCurrentCenter = { lat: Number(lat), lng: Number(lon) };
+  if (gMapInstance && window.google && window.google.maps) {
+    gMapInstance.setCenter(gMapCurrentCenter);
+    gMapInstance.setZoom(17);
+  }
+}
+
+function applyGoogleGeocodeResult(result, lat, lon) {
+  const comps = result.address_components || [];
+  const getComp = (...types) => {
+    const found = comps.find(c => types.some(t => c.types.includes(t)));
+    return found ? found.long_name : '';
+  };
+  const sublocality = getComp('sublocality_level_2', 'sublocality_level_1', 'sublocality', 'neighborhood', 'route');
+  const city = getComp('locality', 'administrative_area_level_2');
+  const state = getComp('administrative_area_level_1');
+  const postal = getComp('postal_code');
+  const plusCode = (result.plus_code && (result.plus_code.compound_code || result.plus_code.global_code)) || '';
+
+  const areaTitle = [sublocality, city].filter(Boolean).join(', ') || result.name || 'Selected Location';
+  const streetVal = [plusCode, sublocality, city].filter(Boolean).join(', ') || (result.formatted_address || areaTitle);
+
+  document.getElementById('mapLocalityBold').textContent = areaTitle;
+  document.getElementById('mapCitySubtext').textContent = [city, state, postal].filter(Boolean).join(', ') || `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+  document.getElementById('addrStreet').value = streetVal;
+  if (postal) document.getElementById('addrPincode').value = postal.replace(/[^0-9]/g, '').slice(0, 6);
+}
+
+async function reverseGeocodeNominatimFallback(lat, lon, fallbackMeta = {}) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+    const data = await res.json();
+    const addr = (data && data.address) || {};
+    const detail = addr.neighbourhood || addr.suburb || addr.residential || addr.road || addr.city_district || addr.town || addr.village || addr.county || fallbackMeta.area || 'Selected Location';
+    const city = addr.city || addr.town || addr.state_district || fallbackMeta.city || '';
+    const state = addr.state || fallbackMeta.state || '';
+    const postcode = (addr.postcode || fallbackMeta.postal || '').toString().replace(/[^0-9]/g, '').slice(0, 6);
+
+    const boldTitle = [detail, city].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
+    document.getElementById('mapLocalityBold').textContent = boldTitle;
+    document.getElementById('mapCitySubtext').textContent = [city, state, postcode].filter(Boolean).join(', ') || `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+    document.getElementById('addrStreet').value = boldTitle;
+    if (postcode) document.getElementById('addrPincode').value = postcode;
+  } catch (e) {
+    if (fallbackMeta.area || fallbackMeta.city) {
+      const title = [fallbackMeta.area, fallbackMeta.city].filter(Boolean).join(', ');
+      document.getElementById('mapLocalityBold').textContent = title;
+      document.getElementById('mapCitySubtext').textContent = [fallbackMeta.city, fallbackMeta.state, fallbackMeta.postal].filter(Boolean).join(', ');
+      document.getElementById('addrStreet').value = title;
+      if (fallbackMeta.postal) document.getElementById('addrPincode').value = String(fallbackMeta.postal).replace(/[^0-9]/g, '').slice(0, 6);
+    }
+  }
 }
 
 function initGoogleMapWidgets() {
@@ -2903,9 +2960,7 @@ function initGoogleMapWidgets() {
     gestureHandling: 'greedy'
   });
 
-  gGeocoder = new google.maps.Geocoder();
-
-  // Keep #fallbackCenterPin fixed in the middle (Blinkit style) and reverse-geocode on map 'idle'
+  // Keep #fallbackCenterPin fixed in the middle (Blinkit style) and geocode on map 'idle'
   gMapInstance.addListener('idle', () => {
     const center = gMapInstance.getCenter();
     if (!center) return;
@@ -2940,143 +2995,86 @@ function initGoogleMapWidgets() {
       const loc = place.geometry.location;
       gSkipNextIdleGeocode = true;
       updateMapViewport(loc.lat(), loc.lng());
-      applyGoogleGeocodeResult(place, loc.lat(), loc.lng());
+      if (place.address_components) {
+        applyGoogleGeocodeResult(place, loc.lat(), loc.lng());
+      } else {
+        reverseGeocodeNominatimFallback(loc.lat(), loc.lng(), { area: place.name || '' });
+      }
     });
   }
-}
-
-function updateMapViewport(lat, lon) {
-  gMapCurrentCenter = { lat: Number(lat), lng: Number(lon) };
-  if (gMapInstance) {
-    gMapInstance.setCenter(gMapCurrentCenter);
-    gMapInstance.setZoom(17);
-  }
-}
-
-function updateMapViewport(lat, lon) {
-  const latLng = { lat: Number(lat), lng: Number(lon) };
-  if (gMapInstance && gMapMarker) {
-    gMapInstance.setCenter(latLng);
-    gMapInstance.setZoom(17);
-    gMapMarker.setPosition(latLng);
-  }
-}
-
-function parseGoogleAddressComponents(result) {
-  const comps = (result && result.address_components) || [];
-  let plusCode = (result && result.plus_code && result.plus_code.compound_code)
-    ? result.plus_code.compound_code.split(' ')[0]
-    : '';
-  let premise = '';
-  let route = '';
-  let sublocality3 = '';
-  let sublocality2 = '';
-  let sublocality1 = '';
-  let locality = '';
-  let adminArea2 = '';
-  let state = '';
-  let postalCode = '';
-
-  comps.forEach(c => {
-    const types = c.types || [];
-    if (types.includes('plus_code') && !plusCode) plusCode = c.short_name || c.long_name;
-    if (types.includes('premise') || types.includes('subpremise')) premise = c.long_name;
-    if (types.includes('route')) route = c.long_name;
-    if (types.includes('sublocality_level_3')) sublocality3 = c.long_name;
-    if (types.includes('sublocality_level_2')) sublocality2 = c.long_name;
-    if (types.includes('sublocality_level_1') || types.includes('sublocality') || types.includes('neighborhood')) sublocality1 = c.long_name;
-    if (types.includes('locality')) locality = c.long_name;
-    if (types.includes('administrative_area_level_2')) adminArea2 = c.long_name;
-    if (types.includes('administrative_area_level_1')) state = c.long_name;
-    if (types.includes('postal_code')) postalCode = c.long_name;
-  });
-
-  const streetColony = [premise, route, sublocality3, sublocality2, sublocality1]
-    .filter((v, i, arr) => v && arr.indexOf(v) === i)
-    .join(', ');
-  const city = locality || adminArea2 || '';
-  const areaBold = [plusCode, streetColony || (result && result.name) || city || 'Selected Location']
-    .filter(Boolean)
-    .join(' • ');
-  const pin = String(postalCode || '').replace(/[^0-9]/g, '').slice(0, 6);
-
-  return { plusCode, streetColony, city, state, pin, areaBold };
-}
-
-function applyGoogleGeocodeResult(result, lat, lon) {
-  const parsed = parseGoogleAddressComponents(result);
-  const localityDisplay = parsed.streetColony || parsed.city || 'Pinned Location';
-  document.getElementById('mapLocalityBold').textContent = parsed.areaBold || localityDisplay;
-  document.getElementById('mapCitySubtext').textContent = [parsed.city, parsed.state, parsed.pin].filter(Boolean).join(', ') || `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-
-  const streetWithPlus = [parsed.plusCode, parsed.streetColony || parsed.city].filter(Boolean).join(', ');
-  document.getElementById('addrStreet').value = [streetWithPlus, parsed.city].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
-  if (parsed.pin) document.getElementById('addrPincode').value = parsed.pin;
-  showToast(`📍 Pinned: ${localityDisplay}${parsed.pin ? ' (' + parsed.pin + ')' : ''}`);
 }
 
 function reverseGeocodeGoogle(lat, lon, fallbackMeta = {}) {
-  ensureGoogleMapsLoaded(() => {
-    if (!gGeocoder) gGeocoder = new google.maps.Geocoder();
-    gGeocoder.geocode({ location: { lat: Number(lat), lng: Number(lon) } }, (results, status) => {
-      if (status === 'OK' && results && results[0]) {
-        // Prefer result with plus_code or street_address/sublocality
-        const best = results.find(r => r.plus_code || (r.types && (r.types.includes('street_address') || r.types.includes('sublocality')))) || results[0];
-        applyGoogleGeocodeResult(best, lat, lon);
-      } else {
-        const area = fallbackMeta.area || fallbackMeta.city || 'Gurugram';
-        const city = fallbackMeta.city || '';
-        const state = fallbackMeta.state || '';
-        const pin = String(fallbackMeta.postal || '').replace(/[^0-9]/g, '').slice(0, 6);
-        document.getElementById('mapLocalityBold').textContent = area;
-        document.getElementById('mapCitySubtext').textContent = [city, state, pin].filter(Boolean).join(', ');
-        document.getElementById('addrStreet').value = [area, city].filter(Boolean).join(', ');
-        if (pin) document.getElementById('addrPincode').value = pin;
-      }
-    });
-  });
+  // Route directly to free street-level Nominatim reverse-geocoding so Google Cloud Billing is not required
+  reverseGeocodeNominatimFallback(lat, lon, fallbackMeta);
 }
 
-function searchMapLocation() {
+async function searchMapLocation() {
   const query = (document.getElementById('mapSearchInput').value || '').trim();
   if (!query) return showToast('Enter an Indian colony, city, or 6-digit pincode to search');
-  showToast('🔍 Searching Google Maps...');
-  ensureGoogleMapsLoaded(() => {
-    if (!gGeocoder) gGeocoder = new google.maps.Geocoder();
-    gGeocoder.geocode({ address: query, componentRestrictions: { country: 'IN' } }, (results, status) => {
-      if (status === 'OK' && results && results[0]) {
-        const res = results[0];
-        const loc = res.geometry.location;
-        gSkipNextIdleGeocode = true;
-        updateMapViewport(loc.lat(), loc.lng());
-        applyGoogleGeocodeResult(res, loc.lat(), loc.lng());
-      } else {
-        showToast('Location not found in India — select from the dropdown suggestions');
-      }
-    });
-  });
+  showToast('🔍 Searching location in India...');
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=in&addressdetails=1&limit=1`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+    const list = await res.json();
+    if (list && list[0]) {
+      const item = list[0];
+      const lat = Number(item.lat);
+      const lon = Number(item.lon);
+      gSkipNextIdleGeocode = true;
+      updateMapViewport(lat, lon);
+      await reverseGeocodeNominatimFallback(lat, lon);
+    } else {
+      showToast('Location not found in India — try another area or pincode');
+    }
+  } catch (e) {
+    showToast('Unable to search location right now');
+  }
 }
 
 function detectCurrentLocation() {
+  const btn = document.getElementById('currLocBtn');
   const btnText = document.getElementById('currLocBtnText');
+  let finished = false;
   btnText.textContent = 'Detecting location...';
+  if (btn) btn.disabled = true;
+
+  const resetBtn = () => {
+    btnText.textContent = 'Go to current location';
+    if (btn) btn.disabled = false;
+  };
+
+  // Strict 5-second watchdog so the button never stays stuck on "Detecting location..."
+  const watchdogTimer = setTimeout(() => {
+    if (!finished) {
+      finished = true;
+      resetBtn();
+      showToast('📍 Location timed out — please search your area or drag the map.');
+    }
+  }, 5000);
 
   const resolveCoords = (lat, lon, fallbackMeta = {}, isApproxIp = false) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(watchdogTimer);
     ensureGoogleMapsLoaded(() => {
       gSkipNextIdleGeocode = true;
       updateMapViewport(lat, lon);
       reverseGeocodeGoogle(lat, lon, fallbackMeta);
-      btnText.textContent = 'Go to current location';
+      resetBtn();
       if (isApproxIp) {
-        showToast('📍 Location permission denied — showing approximate IP location. Drag map to refine.');
+        showToast('📍 Showing approximate location — please search or drag the map to pinpoint.');
       }
     });
   };
 
-  const fallbackToIpLocation = async (reasonMsg) => {
-    if (reasonMsg) showToast(reasonMsg);
+  const fallbackToIpLocation = async () => {
+    if (finished) return;
     try {
-      const res1 = await fetch('https://ipwho.is/');
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 3500);
+      const res1 = await fetch('https://ipwho.is/', { signal: controller.signal });
+      clearTimeout(t);
       const d1 = await res1.json();
       if (d1 && d1.success !== false && d1.latitude && d1.longitude) {
         resolveCoords(Number(d1.latitude), Number(d1.longitude), {
@@ -3089,31 +3087,17 @@ function detectCurrentLocation() {
       }
       throw new Error('ipwho.is unavailable');
     } catch (e1) {
-      try {
-        const res2 = await fetch('https://get.geojs.io/v1/ip/geo.json');
-        const d2 = await res2.json();
-        if (d2 && d2.latitude && d2.longitude) {
-          resolveCoords(Number(d2.latitude), Number(d2.longitude), {
-            area: d2.city,
-            city: d2.city,
-            state: d2.region,
-            postal: ''
-          }, true);
-          return;
-        }
-      } catch (e2) {
-        resolveCoords(28.4595, 77.0266, {
-          area: 'Sector 14',
-          city: 'Gurugram',
-          state: 'Haryana',
-          postal: '122001'
-        }, true);
+      if (!finished) {
+        finished = true;
+        clearTimeout(watchdogTimer);
+        resetBtn();
+        showToast('⚠️ Unable to detect exact GPS — please search your area or drag the map.');
       }
     }
   };
 
   if (!navigator.geolocation) {
-    fallbackToIpLocation('⚠️ GPS unsupported — using approximate IP location.');
+    fallbackToIpLocation();
     return;
   }
 
@@ -3121,13 +3105,10 @@ function detectCurrentLocation() {
     (pos) => {
       resolveCoords(pos.coords.latitude, pos.coords.longitude, {}, false);
     },
-    (err) => {
-      const deniedMsg = (err && err.code === 1)
-        ? '⚠️ Location permission denied — using approximate IP location. Drag map to refine.'
-        : '⚠️ GPS unavailable — using approximate IP location.';
-      fallbackToIpLocation(deniedMsg);
+    () => {
+      fallbackToIpLocation();
     },
-    { enableHighAccuracy: true, timeout: 6000 }
+    { enableHighAccuracy: true, timeout: 4500, maximumAge: 0 }
   );
 }
 
