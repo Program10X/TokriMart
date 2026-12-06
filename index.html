@@ -1155,8 +1155,8 @@
         <div style="width:34px; height:34px; border-radius:10px; background:#fef2f2; color:#dc2626; display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0;">📍</div>
         <div style="min-width:0; flex:1;">
           <div style="font-size:10.5px; font-weight:800; color:var(--muted); letter-spacing:0.4px; text-transform:uppercase;">Delivering your order to</div>
-          <div style="font-size:14px; font-weight:800; color:var(--text); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="mapLocalityBold">Sector 14, Gurugram</div>
-          <div style="font-size:12px; color:var(--muted); margin-top:1px;" id="mapCitySubtext">Gurugram, Haryana • 122001</div>
+          <div style="font-size:14px; font-weight:800; color:var(--text); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="mapLocalityBold">Detecting your area...</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:1px;" id="mapCitySubtext">Move pin or click Go to current location</div>
         </div>
       </div>
     </div>
@@ -2881,9 +2881,14 @@ function closeInlineAddrForm() {
 function updateMapViewport(lat, lng, zoom = 16) {
   gMapCurrentCenter = { lat, lng };
   if (gMapInstance && window.google && window.google.maps) {
+    gMapInstance.setCenter(gMapCurrentCenter);
     gMapInstance.panTo(gMapCurrentCenter);
     gMapInstance.setZoom(zoom);
   }
+}
+
+function reverseGeocode(lat, lon, fallbackMeta = {}) {
+  return reverseGeocodeNominatimFallback(lat, lon, fallbackMeta);
 }
 
 function initGoogleMapWidgets() {
@@ -2905,7 +2910,7 @@ function initGoogleMapWidgets() {
     gMapCurrentCenter = { lat: c.lat(), lng: c.lng() };
     const preferred = gPreferredPlaceName;
     gPreferredPlaceName = '';
-    reverseGeocodeGoogle(gMapCurrentCenter.lat, gMapCurrentCenter.lng, { preferredName: preferred });
+    reverseGeocode(gMapCurrentCenter.lat, gMapCurrentCenter.lng, { preferredName: preferred });
   });
 
   const searchInp = document.getElementById('mapSearchInput');
@@ -2924,13 +2929,13 @@ function initGoogleMapWidgets() {
       const lng = place.geometry.location.lng();
       gPreferredPlaceName = (place.name || '').trim();
       updateMapViewport(lat, lng, 17);
-      reverseGeocodeGoogle(lat, lng, { preferredName: gPreferredPlaceName });
+      reverseGeocode(lat, lng, { preferredName: gPreferredPlaceName });
     });
   }
 }
 
 function reverseGeocodeGoogle(lat, lon, fallbackMeta = {}) {
-  reverseGeocodeNominatimFallback(lat, lon, fallbackMeta);
+  return reverseGeocode(lat, lon, fallbackMeta);
 }
 
 async function searchMapLocation() {
@@ -3097,8 +3102,12 @@ async function detectCurrentLocation() {
         clearTimeout(watchdog);
         resetBtn();
         if (lat && lon) {
-          updateMapViewport(lat, lon, 16);
-          await reverseGeocodeNominatimFallback(lat, lon, { city, state, pincode });
+          const posObj = { lat, lng: lon };
+          updateMapViewport(posObj.lat, posObj.lng, 16);
+          if (gMapInstance && window.google && window.google.maps) {
+            gMapInstance.setCenter(posObj);
+          }
+          await reverseGeocode(posObj.lat, posObj.lng, { city, state, pincode });
         }
         showToast(reasonMsg || '📍 Approximate area detected. Drag pin or search exact colony.');
       }
@@ -3118,15 +3127,20 @@ async function detectCurrentLocation() {
   }
 
   navigator.geolocation.getCurrentPosition(
-    async (pos) => {
+    async (position) => {
       if (finished) return;
       finished = true;
       clearTimeout(watchdog);
       resetBtn();
-      const lat = pos.coords.latitude;
-      const lon = pos.coords.longitude;
-      updateMapViewport(lat, lon, 17);
-      await reverseGeocodeNominatimFallback(lat, lon);
+      const pos = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude
+      };
+      updateMapViewport(pos.lat, pos.lng, 17);
+      if (gMapInstance && window.google && window.google.maps) {
+        gMapInstance.setCenter(pos);
+      }
+      await reverseGeocode(pos.lat, pos.lng);
       showToast('🎯 Exact GPS location detected!');
     },
     () => {
